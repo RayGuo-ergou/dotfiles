@@ -13,3 +13,5 @@ These apply to everything and take precedence over the other instructions when t
 5. **Do not use browsers or browser automation.** Do not launch or control Chrome, Chromium, Firefox, or any other browser, including in headless mode. Do not use Playwright or similar tools to drive a browser.
 
 6. **Troubleshoot from the code, not by querying the database.** Trace the relevant source code, including any queries it defines, without executing direct database queries, even read-only ones. If the code does not answer a question you need to resolve, ask the user for the missing information instead of querying the database or guessing.
+
+7. **Never start persistent processes or processes that bind to a listening port.** This includes dev servers, file watchers, and daemons. Do not start them in the foreground or background, even briefly. Use one-shot commands that exit on their own and do not open a listening port.
