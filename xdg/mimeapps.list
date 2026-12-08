@@ -32,3 +32,4 @@ image/png=swappy.desktop;org.gnome.gThumb.desktop;
 image/gif=org.gnome.gThumb.desktop;
 image/jpeg=org.gnome.gThumb.desktop;
 image/heif=org.gnome.gThumb.desktop;
+application/x-bat=org.neovim.nvim.desktop;
