@@ -12,6 +12,7 @@ end
 M.get = function()
   return load_servers({
     'clangd',
+    'gopls',
     'rust_analyzer',
     'vtsls',
     'ts_ls',
