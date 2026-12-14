@@ -2,6 +2,15 @@
 return {
   enabled = ergou.lsp.php.server_to_use == 'intelephense',
 
+  -- Let intelephense see file changes made outside nvim (git checkout, etc.)
+  capabilities = {
+    workspace = {
+      didChangeWatchedFiles = {
+        dynamicRegistration = true,
+      },
+    },
+  },
+
   settings = {
     intelephense = {
       files = {
