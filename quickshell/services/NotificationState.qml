@@ -1,5 +1,6 @@
 pragma Singleton
 import QtQuick
+import Quickshell
 import Quickshell.Services.Notifications
 
 QtObject {
@@ -39,6 +40,32 @@ QtObject {
         return "normal";
     }
 
+    function resolveIconPath(icon) {
+        if (icon.length === 0)
+            return "";
+        if (icon.startsWith("/") || icon.includes("://") || icon.startsWith("data:") || icon.startsWith("qrc:"))
+            return icon;
+        return Quickshell.iconPath(icon, true);
+    }
+
+    function resolveAppIcon(source) {
+        const image = resolveIconPath(source.image);
+        if (image.length > 0)
+            return image;
+
+        const appIcon = resolveIconPath(source.appIcon);
+        if (appIcon.length > 0)
+            return appIcon;
+
+        let entry = null;
+        if (source.desktopEntry.length > 0)
+            entry = DesktopEntries.byId(source.desktopEntry);
+        if (entry === null && source.appName.length > 0)
+            entry = DesktopEntries.heuristicLookup(source.appName);
+
+        return entry !== null ? resolveIconPath(entry.icon) : "";
+    }
+
     function wrap(source) {
         const actions = [];
         let hasDefaultAction = false;
@@ -56,7 +83,7 @@ QtObject {
         return {
             id: source.id,
             appName: source.appName || "Application",
-            appIcon: source.image.length > 0 ? source.image : source.appIcon,
+            appIcon: resolveAppIcon(source),
             summary: source.summary,
             body: source.body,
             urgency: urgencyName(source.urgency),
@@ -66,6 +93,29 @@ QtObject {
             transient: source.transient,
             source: source
         };
+    }
+
+    function refreshActions(source) {
+        let replacement = null;
+        for (const item of root.history) {
+            if (item.source === source) {
+                replacement = wrap(source);
+                break;
+            }
+        }
+        if (replacement === null) {
+            for (const item of root.toasts) {
+                if (item.source === source) {
+                    replacement = wrap(source);
+                    break;
+                }
+            }
+        }
+        if (replacement === null)
+            return;
+
+        root.history = root.history.map(item => item.source === source ? replacement : item);
+        root.toasts = root.toasts.map(item => item.source === source ? replacement : item);
     }
 
     function trimHistory() {
@@ -93,6 +143,9 @@ QtObject {
 
         source.closed.connect(function () {
             root.removeSource(source);
+        });
+        source.actionsChanged.connect(function () {
+            root.refreshActions(source);
         });
     }
 
@@ -165,6 +218,7 @@ QtObject {
                 return;
             }
         }
+        console.warn("Notification action is no longer available:", actionIdentifier);
     }
 
     function invokeDefault(notification) {

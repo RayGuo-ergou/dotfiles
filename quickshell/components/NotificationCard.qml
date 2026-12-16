@@ -20,14 +20,13 @@ Rectangle {
     radius: Theme.moduleRadius
     border.width: 1
     border.color: notification.urgency === "critical" ? Theme.red : Theme.moduleBorder
-    opacity: toast ? 1 - Math.min(0.7, swipeX / Math.max(1, width)) : 1
+    opacity: 1 - Math.min(0.7, swipeX / Math.max(1, width))
     transform: Translate {
         x: root.swipeX
     }
 
     MouseArea {
         anchors.fill: parent
-        enabled: root.toast || root.notification.hasDefaultAction
         preventStealing: true
         cursorShape: root.notification.hasDefaultAction ? Qt.PointingHandCursor : Qt.ArrowCursor
         property real pressX: 0
@@ -39,17 +38,21 @@ Rectangle {
             root.swipeX = 0;
         }
         onPositionChanged: function (mouse) {
-            if (pressed && root.toast) {
+            if (pressed) {
                 root.swipeX = Math.max(0, mouse.x - pressX);
-                if (root.swipeX > 8)
+                if (root.swipeX > 5)
                     dragged = true;
             }
         }
         onReleased: {
-            const shouldHide = root.toast && root.swipeX > root.width * 0.35;
+            const shouldSwipe = root.swipeX > Math.min(70, root.width * 0.2);
             root.swipeX = 0;
-            if (shouldHide)
-                NotificationState.hide(root.notification);
+            if (shouldSwipe) {
+                if (root.toast)
+                    NotificationState.hide(root.notification);
+                else
+                    NotificationState.dismiss(root.notification);
+            }
         }
         onClicked: {
             if (!dragged && root.notification.hasDefaultAction)

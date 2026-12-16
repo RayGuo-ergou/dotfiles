@@ -12,7 +12,7 @@ Module {
     spacing: 4
 
     onWheeled: function (direction) {
-        Hyprland.dispatch(direction > 0 ? "workspace e-1" : "workspace e+1");
+        Hyprland.dispatch(direction > 0 ? 'hl.dsp.focus({ workspace = "e-1" })' : 'hl.dsp.focus({ workspace = "e+1" })');
     }
 
     Repeater {

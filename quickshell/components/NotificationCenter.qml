@@ -9,9 +9,9 @@ PanelWindow {
     id: popup
 
     required property var barWindow
-    property var collapsedApps: ({})
+    property var collapsedApps: []
 
-    screen: barWindow.screen
+    screen: barWindow !== null ? barWindow.screen : null
     exclusionMode: ExclusionMode.Ignore
     aboveWindows: true
     focusable: true
@@ -25,24 +25,19 @@ PanelWindow {
     }
 
     function toggleGroup(appName) {
-        const next = Object.assign({}, collapsedApps);
-        next[appName] = next[appName] !== true;
-        collapsedApps = next;
+        collapsedApps = collapsedApps.includes(appName) ? collapsedApps.filter(item => item !== appName) : collapsedApps.concat([appName]);
     }
 
     function reconcileCollapsed() {
-        const next = ({});
-        for (const group of NotificationState.groups) {
-            if (collapsedApps[group.appName] === true)
-                next[group.appName] = true;
-        }
-        collapsedApps = next;
+        const appNames = NotificationState.groups.map(group => group.appName);
+        collapsedApps = collapsedApps.filter(appName => appNames.includes(appName));
     }
 
     component ControlButton: Rectangle {
         id: button
 
         required property string text
+        property int textSize: Theme.fontSizeSmall
         signal clicked
 
         implicitWidth: label.implicitWidth + 20
@@ -58,7 +53,7 @@ PanelWindow {
             anchors.centerIn: parent
             text: button.text
             color: Theme.text
-            font.pixelSize: Theme.fontSizeSmall
+            font.pixelSize: button.textSize
         }
 
         MouseArea {
@@ -148,7 +143,9 @@ PanelWindow {
                 }
 
                 ControlButton {
+                    Layout.preferredWidth: 32
                     text: "×"
+                    textSize: 22
                     onClicked: NotificationState.closeCenter()
                 }
             }
@@ -268,7 +265,7 @@ PanelWindow {
 
                             width: groupColumn.width
                             groupData: modelData
-                            collapsed: popup.collapsedApps[modelData.appName] === true
+                            collapsed: popup.collapsedApps.includes(modelData.appName)
                             onToggleCollapse: popup.toggleGroup(modelData.appName)
                         }
                     }
