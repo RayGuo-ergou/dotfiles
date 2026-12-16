@@ -216,8 +216,10 @@ Rectangle {
     Timer {
         interval: {
             if (root.notification.expireTimeout > 0)
-                return Math.round(root.notification.expireTimeout * 1000);
-            return root.notification.urgency === "critical" ? 0 : 6000;
+                return Math.round(root.notification.expireTimeout);
+            if (root.notification.expireTimeout === 0 || root.notification.urgency === "critical")
+                return 0;
+            return 6000;
         }
         running: root.toast && root.visible && interval > 0
         onTriggered: NotificationState.hide(root.notification)

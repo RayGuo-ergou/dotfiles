@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
-import Quickshell.Io
+import Quickshell
 import Quickshell.Services.Pipewire
 import "../config"
 
@@ -16,13 +16,6 @@ Module {
 
     PwObjectTracker {
         objects: [root.sink, root.source]
-    }
-
-    Process {
-        id: pavucontrol
-
-        command: ["pavucontrol"]
-        running: false
     }
 
     component AudioControl: Rectangle {
@@ -141,7 +134,7 @@ Module {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: pavucontrol.running = true
+            onClicked: Quickshell.execDetached(["pavucontrol"])
         }
     }
 }

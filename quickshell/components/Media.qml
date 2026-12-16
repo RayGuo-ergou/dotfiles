@@ -16,13 +16,9 @@ Module {
     }
 
     visible: player !== null
+    interactive: false
     horizontalPadding: 6
     spacing: 4
-
-    onClicked: function (mouse) {
-        if (mouse.button === Qt.LeftButton && player !== null && player.canTogglePlaying)
-            player.togglePlaying();
-    }
 
     component MediaButton: Rectangle {
         id: button

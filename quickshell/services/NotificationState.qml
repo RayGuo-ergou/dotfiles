@@ -95,7 +95,7 @@ QtObject {
         };
     }
 
-    function refreshActions(source) {
+    function refreshNotification(source, showToast) {
         let replacement = null;
         for (const item of root.history) {
             if (item.source === source) {
@@ -116,6 +116,10 @@ QtObject {
 
         root.history = root.history.map(item => item.source === source ? replacement : item);
         root.toasts = root.toasts.map(item => item.source === source ? replacement : item);
+
+        if (showToast && !root.dnd && !root.open && !source.lastGeneration) {
+            root.toasts = root.toasts.filter(item => item.source !== source).concat([replacement]).slice(-4);
+        }
     }
 
     function trimHistory() {
@@ -144,9 +148,22 @@ QtObject {
         source.closed.connect(function () {
             root.removeSource(source);
         });
-        source.actionsChanged.connect(function () {
-            root.refreshActions(source);
-        });
+        const refresh = function () {
+            root.refreshNotification(source, false);
+        };
+        const refreshAndShow = function () {
+            root.refreshNotification(source, true);
+        };
+
+        source.actionsChanged.connect(refresh);
+        source.appNameChanged.connect(refresh);
+        source.appIconChanged.connect(refresh);
+        source.imageChanged.connect(refresh);
+        source.desktopEntryChanged.connect(refresh);
+        source.urgencyChanged.connect(refresh);
+        source.expireTimeoutChanged.connect(refresh);
+        source.summaryChanged.connect(refreshAndShow);
+        source.bodyChanged.connect(refreshAndShow);
     }
 
     function removeSource(source) {

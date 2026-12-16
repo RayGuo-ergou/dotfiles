@@ -87,7 +87,7 @@ PanelWindow {
         anchors.topMargin: Theme.barHeight + Theme.barMargin + 10
         anchors.rightMargin: 12
         width: 420
-        height: Math.max(200, Math.min(640, parent.height - 78))
+        height: Math.max(200, Math.min(640, parent.height - (Theme.barHeight + Theme.barMargin + 22)))
         color: Theme.bar
         radius: 16
         border.width: 1
