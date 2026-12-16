@@ -97,6 +97,21 @@ vim.api.nvim_create_autocmd('FileType', {
   end,
 })
 
+-- close some filetypes with <q>, but only when buftype is nofile
+vim.api.nvim_create_autocmd('FileType', {
+  group = augroup('close_nofile_with_q'),
+  pattern = {
+    'vim',
+  },
+  callback = function(event)
+    if vim.bo[event.buf].buftype ~= 'nofile' then
+      return
+    end
+    vim.bo[event.buf].buflisted = false
+    vim.keymap.set('n', 'q', '<cmd>close<cr>', { buffer = event.buf, silent = true })
+  end,
+})
+
 vim.api.nvim_create_autocmd('FileType', {
   group = augroup('exist_with_q'),
   pattern = {
