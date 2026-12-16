@@ -127,5 +127,6 @@ export GPG_TTY=$(tty)
 # If want to delete user from docker group
 # sudo gpasswd -d $USER docker
 export DOCKER_HOST=unix://$XDG_RUNTIME_DIR/docker.sock
+export COMPOSE_DISABLE_ENV_FILE=1
 # *** end docker rootless ***
 export SFW_VERBOSE=true
