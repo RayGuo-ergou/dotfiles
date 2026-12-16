@@ -1,52 +1,39 @@
-import Quickshell.Io
 import QtQuick
+import Quickshell
 import "../config"
 
-Rectangle {
-  id: root
-  property string displayText
-  property bool showDate: false
+Module {
+    interactive: false
+    spacing: 8
 
-  color: AppStyle.clockBackgroundColor
-  radius: AppStyle.clockBorderRadius
-  implicitWidth: clockText.implicitWidth + AppStyle.clockHorizontalPadding
+    SystemClock {
+        id: clock
 
-  Text {
-    id: clockText
-    anchors.centerIn: parent
-    font.pixelSize: AppStyle.clockFontPixelSize
-    text: root.displayText
-    color: root.showDate
-      ? AppStyle.clockDateTextColor
-      : AppStyle.clockTimeTextColor
-  }
-
-  MouseArea {
-    anchors.fill: parent
-    hoverEnabled: true
-    cursorShape: Qt.PointingHandCursor
-    onClicked: {
-      root.showDate = !root.showDate
-      dateProc.running = true
+        precision: SystemClock.Minutes
     }
-  }
 
-  Process {
-    id: dateProc
-    command: root.showDate
-      ? ["date", "+%A, %B %-d, %Y"]
-      : ["date", "+%I:%M:%S %p"]
-    running: true
-
-    stdout: StdioCollector {
-      onStreamFinished: root.displayText = this.text.trim()
+    BarText {
+        text: "󰃭"
+        color: Theme.yellow
+        font.pixelSize: Theme.fontSize
     }
-  }
 
-  Timer {
-    interval: 1000
-    running: true
-    repeat: true
-    onTriggered: dateProc.running = true
-  }
+    BarText {
+        text: Qt.formatDateTime(clock.date, "ddd  MMM d")
+        color: Theme.subtext1
+        font.pixelSize: Theme.fontSizeSmall
+    }
+
+    Rectangle {
+        implicitWidth: 4
+        implicitHeight: 4
+        radius: 2
+        color: Theme.surface2
+    }
+
+    BarText {
+        text: Qt.formatDateTime(clock.date, "HH:mm")
+        color: Theme.blue
+        font.weight: Font.Bold
+    }
 }
