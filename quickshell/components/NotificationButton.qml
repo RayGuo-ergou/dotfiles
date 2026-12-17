@@ -25,7 +25,7 @@ Module {
 
     BarText {
         text: NotificationState.dnd ? "󰪑" : NotificationState.count > 0 ? "󰂚" : "󰂜"
-        color: NotificationState.dnd ? Theme.yellow : NotificationState.count > 0 ? Theme.red : Theme.blue
+        color: NotificationState.dnd ? Theme.yellow : NotificationState.count > 0 ? Theme.lavender : Theme.overlay1
         font.pixelSize: Theme.fontSize + 1
     }
 

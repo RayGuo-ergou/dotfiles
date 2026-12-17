@@ -23,6 +23,8 @@ Module {
 
         required property PwNode node
         required property bool microphone
+        // Compact: icon only, percentage on hover (used for the mic).
+        property bool compact: false
 
         readonly property PwNodeAudio audio: node !== null && node.audio !== null ? node.audio : null
         readonly property int percent: audio !== null ? Math.round(audio.volume * 100) : 0
@@ -66,6 +68,7 @@ Module {
             }
 
             BarText {
+                visible: !control.compact || audioMouse.containsMouse
                 text: control.audio !== null ? control.percent + "%" : "--"
                 color: control.muted ? Theme.red : Theme.text
                 font.pixelSize: Theme.fontSizeSmall
@@ -107,6 +110,7 @@ Module {
     AudioControl {
         node: root.source
         microphone: true
+        compact: true
     }
 
     Rectangle {

@@ -36,7 +36,9 @@ BarPopup {
     property real slideOpacity: 1
 
     title: Qt.formatDate(today, "dddd, d MMMM")
-    implicitWidth: calendarBody.implicitWidth + Theme.popupPadding * 2
+    // Sized from the grid only, so the varying-width footer text (selected date,
+    // relative label) never resizes the popup and makes it jump around.
+    implicitWidth: (yearView ? yearGrid.implicitWidth : monthView.implicitWidth) + Theme.popupPadding * 2
     keyTargets: [calendarBody]
 
     onVisibleChanged: {
@@ -362,7 +364,7 @@ BarPopup {
     ColumnLayout {
         id: calendarBody
 
-        Layout.alignment: Qt.AlignHCenter
+        Layout.fillWidth: true
         spacing: 12
         Keys.onPressed: event => root.handleKey(event)
 
@@ -606,22 +608,31 @@ BarPopup {
         }
 
         // ---- selected date summary ----
-        RowLayout {
+        // Plain anchored texts with fixed shares of the width (no layout and no implicit
+        // width), so a different date never moves anything or resizes the popup.
+        Item {
             Layout.fillWidth: true
-            spacing: 8
+            implicitHeight: relativeText.implicitHeight
 
             BarText {
+                id: relativeText
+
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width * 0.4
+                elide: Text.ElideRight
                 text: root.relativeLabel(root.selectedDate)
                 color: Theme.lavender
                 font.weight: Font.Bold
             }
 
-            Item {
-                Layout.fillWidth: true
-            }
-
             BarText {
-                text: Qt.formatDate(root.selectedDate, "dddd, d MMMM yyyy") + `  ·  Week ${root.isoWeek(root.selectedDate)}`
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width * 0.6
+                horizontalAlignment: Text.AlignRight
+                elide: Text.ElideLeft
+                text: Qt.formatDate(root.selectedDate, "ddd d MMM yyyy") + `  ·  Wk ${root.isoWeek(root.selectedDate)}`
                 color: Theme.subtext1
                 font.pixelSize: Theme.fontSizeSmall
             }
