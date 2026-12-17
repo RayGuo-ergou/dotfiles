@@ -16,3 +16,5 @@ hl.env("QS_ICON_THEME", "Adwaita")
 hl.env("XMODIFIERS", "@im=fcitx") -- XWayland apps
 hl.env("QT_IM_MODULE", "fcitx") -- Qt apps (e.g. Calibre)
 hl.env("SDL_IM_MODULE", "fcitx") -- SDL apps / games
+
+hl.env("QT_QPA_PLATFORMTHEME", "gtk3")
