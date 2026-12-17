@@ -7,15 +7,37 @@ import qs.config
 BarPopup {
     id: root
 
-    property var currentTime: new Date()
-    property var selectedDate: new Date()
-    property int displayedYear: currentTime.getFullYear()
-    property int displayedMonth: currentTime.getMonth()
-    property bool yearView: false
-    readonly property var cells: monthCells(displayedYear, displayedMonth, false)
+    // 0 = Sunday, 1 = Monday, ... 6 = Saturday
+    property int weekStart: 1
+    property bool showWeekNumbers: true
 
-    title: "Calendar"
-    implicitWidth: yearView ? Math.min(1400, (screen !== null ? screen.width : 1400) - Theme.popupEdgeMargin * 2) : 380
+    readonly property var today: dateOnly(clock.date)
+    property var selectedDate: dateOnly(new Date())
+    property int viewYear: today.getFullYear()
+    property int viewMonth: today.getMonth()
+    property bool yearView: false
+
+    readonly property var cells: buildCells(viewYear, viewMonth)
+    readonly property bool viewingToday: !yearView && viewYear === today.getFullYear() && viewMonth === today.getMonth() && sameDay(selectedDate, today)
+
+    // Month view sizing
+    readonly property int cellWidth: 50
+    readonly property int cellHeight: 42
+    readonly property int cellSpacing: 4
+    readonly property int weekColumnWidth: 30
+
+    // Year view sizing: 4 months per row, 3 on narrow screens
+    readonly property int yearColumns: screen !== null && screen.width < 1200 ? 3 : 4
+    readonly property int miniCellWidth: 32
+    readonly property int miniCellHeight: 22
+
+    property real slideFrom: 0
+    property real slideOffset: 0
+    property real slideOpacity: 1
+
+    title: Qt.formatDate(today, "dddd, d MMMM")
+    implicitWidth: calendarBody.implicitWidth + Theme.popupPadding * 2
+    keyTargets: [calendarBody]
 
     onVisibleChanged: {
         if (visible) {
@@ -24,158 +46,341 @@ BarPopup {
         }
     }
 
-    onYearViewChanged: {
-        if (yearView) {
-            displayedYear = currentTime.getFullYear();
-            displayedMonth = currentTime.getMonth();
-        }
+    SystemClock {
+        id: clock
+
+        // The calendar only cares about the date; avoid per-second rebinds.
+        precision: SystemClock.Hours
+    }
+
+    // ---- date helpers ----
+
+    function dateOnly(d) {
+        return new Date(d.getFullYear(), d.getMonth(), d.getDate());
     }
 
     function sameDay(a, b) {
-        return a !== null && b !== null && a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+        return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
     }
 
-    function monthCells(year, month, sixWeeks) {
-        const offset = (new Date(year, month, 1).getDay() + 6) % 7;
-        const days = new Date(year, month + 1, 0).getDate();
-        const weeks = sixWeeks ? 6 : Math.ceil((offset + days) / 7);
+    function daysBetween(a, b) {
+        return Math.round((dateOnly(b) - dateOnly(a)) / 86400000);
+    }
+
+    function isWeekend(d) {
+        return d.getDay() === 0 || d.getDay() === 6;
+    }
+
+    // ISO-8601 week number.
+    function isoWeek(d) {
+        const t = dateOnly(d);
+        t.setDate(t.getDate() - (t.getDay() + 6) % 7 + 3); // Thursday of this week
+        const firstThursday = new Date(t.getFullYear(), 0, 4);
+        firstThursday.setDate(firstThursday.getDate() - (firstThursday.getDay() + 6) % 7 + 3);
+        return 1 + Math.round(daysBetween(firstThursday, t) / 7);
+    }
+
+    // Always 6 weeks so the grid height never jumps between months.
+    function buildCells(year, month) {
+        const first = new Date(year, month, 1);
+        const offset = (first.getDay() - weekStart + 7) % 7;
         const result = [];
-        for (let i = 0; i < weeks * 7; i++) {
-            const day = i - offset + 1;
-            const valid = day >= 1 && day <= days;
+        for (let i = 0; i < 42; i++) {
+            const date = new Date(year, month, 1 - offset + i);
             result.push({
-                day: valid ? day : 0,
-                date: valid ? new Date(year, month, day) : null
+                date: date,
+                inMonth: date.getMonth() === month
             });
         }
         return result;
     }
 
-    function previousMonth() {
-        if (displayedMonth === 0) {
-            displayedMonth = 11;
-            displayedYear--;
-        } else {
-            displayedMonth--;
-        }
+    // Weekday for header column `index`, honouring weekStart. 2024-01-07 was a Sunday.
+    function weekdayAt(index) {
+        return new Date(2024, 0, 7 + (weekStart + index) % 7);
     }
 
-    function nextMonth() {
-        if (displayedMonth === 11) {
-            displayedMonth = 0;
-            displayedYear++;
-        } else {
-            displayedMonth++;
-        }
+    function relativeLabel(date) {
+        const diff = daysBetween(today, date);
+        if (diff === 0)
+            return "Today";
+        if (diff === 1)
+            return "Tomorrow";
+        if (diff === -1)
+            return "Yesterday";
+        return diff > 0 ? `In ${diff} days` : `${-diff} days ago`;
+    }
+
+    // ---- navigation ----
+
+    function setView(year, month) {
+        const normalized = new Date(year, month, 1);
+        const target = normalized.getFullYear() * 12 + normalized.getMonth();
+        const current = viewYear * 12 + viewMonth;
+        if (target === current)
+            return;
+
+        const yearChanged = normalized.getFullYear() !== viewYear;
+        viewYear = normalized.getFullYear();
+        viewMonth = normalized.getMonth();
+
+        // In year view only a year change moves anything.
+        if (yearView && !yearChanged)
+            return;
+        slideAnimation.stop();
+        slideFrom = target > current ? 28 : -28;
+        slideAnimation.start();
+    }
+
+    // Previous/next page: a month in month view, a year in year view.
+    function page(delta) {
+        if (yearView)
+            setView(viewYear + delta, viewMonth);
+        else
+            setView(viewYear, viewMonth + delta);
+    }
+
+    function select(date) {
+        selectedDate = dateOnly(date);
+        setView(date.getFullYear(), date.getMonth());
+    }
+
+    function moveSelection(days) {
+        select(new Date(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate() + days));
     }
 
     function goToday() {
-        displayedYear = currentTime.getFullYear();
-        displayedMonth = currentTime.getMonth();
-        selectedDate = currentTime;
+        select(today);
     }
 
-    function openDay(date, month) {
-        selectedDate = date;
-        displayedYear = currentTime.getFullYear();
-        displayedMonth = month;
+    function openMonth(year, month) {
         yearView = false;
+        setView(year, month);
     }
 
-    headerActions: TextButton {
-        padding: 16
-        text: root.yearView ? "Month" : "Year"
-        onClicked: root.yearView = !root.yearView
+    function handleKey(event) {
+        const shift = event.modifiers & Qt.ShiftModifier;
+
+        switch (event.key) {
+        case Qt.Key_H:
+            if (shift || yearView)
+                page(-1);
+            else
+                moveSelection(-1);
+            break;
+        case Qt.Key_L:
+            if (shift || yearView)
+                page(1);
+            else
+                moveSelection(1);
+            break;
+        case Qt.Key_Left:
+            if (yearView)
+                page(-1);
+            else
+                moveSelection(-1);
+            break;
+        case Qt.Key_Right:
+            if (yearView)
+                page(1);
+            else
+                moveSelection(1);
+            break;
+        case Qt.Key_Up:
+        case Qt.Key_K:
+            moveSelection(-7);
+            break;
+        case Qt.Key_Down:
+        case Qt.Key_J:
+            moveSelection(7);
+            break;
+        case Qt.Key_PageUp:
+            page(-1);
+            break;
+        case Qt.Key_PageDown:
+            page(1);
+            break;
+        case Qt.Key_T:
+        case Qt.Key_Home:
+            goToday();
+            break;
+        case Qt.Key_Y:
+        case Qt.Key_M:
+            yearView = !yearView;
+            break;
+        case Qt.Key_Return:
+        case Qt.Key_Enter:
+            if (yearView)
+                openMonth(selectedDate.getFullYear(), selectedDate.getMonth());
+            break;
+        default:
+            return;
+        }
+        event.accepted = true;
     }
 
-    RowLayout {
-        Layout.fillWidth: true
-        spacing: 8
+    ParallelAnimation {
+        id: slideAnimation
 
-        TextButton {
-            padding: 16
-            visible: !root.yearView
-            Layout.preferredWidth: 34
-            text: "‹"
-            textSize: 20
-            onClicked: root.previousMonth()
+        NumberAnimation {
+            target: root
+            property: "slideOffset"
+            from: root.slideFrom
+            to: 0
+            duration: 200
+            easing.type: Easing.OutCubic
         }
 
-        BarText {
-            Layout.fillWidth: true
-            horizontalAlignment: Text.AlignHCenter
-            text: root.yearView ? root.currentTime.getFullYear().toString() : Qt.formatDateTime(new Date(root.displayedYear, root.displayedMonth, 1), "MMMM yyyy")
-            color: Theme.lavender
-            font.pixelSize: 16
-            font.weight: Font.DemiBold
-        }
-
-        TextButton {
-            padding: 16
-            text: "Today"
-            onClicked: root.goToday()
-        }
-
-        TextButton {
-            padding: 16
-            visible: !root.yearView
-            Layout.preferredWidth: 34
-            text: "›"
-            textSize: 20
-            onClicked: root.nextMonth()
+        NumberAnimation {
+            target: root
+            property: "slideOpacity"
+            from: 0.25
+            to: 1
+            duration: 200
+            easing.type: Easing.OutCubic
         }
     }
 
-    GridLayout {
-        visible: !root.yearView
-        Layout.fillWidth: true
-        columns: 7
-        rowSpacing: 4
-        columnSpacing: 4
+    component NavButton: TextButton {
+        padding: 0
+        implicitWidth: Theme.buttonHeight + 4
+        textSize: 22
+    }
 
-        Repeater {
-            model: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    // One small month in the year view.
+    component MiniMonth: Rectangle {
+        id: mini
 
-            delegate: BarText {
-                required property string modelData
-                required property int index
+        required property int month
+        readonly property var monthCells: root.buildCells(root.viewYear, month)
+        readonly property bool isCurrentMonth: root.viewYear === root.today.getFullYear() && month === root.today.getMonth()
 
+        implicitWidth: miniLayout.implicitWidth + 16
+        implicitHeight: miniLayout.implicitHeight + 16
+        radius: Theme.moduleRadius
+        color: Theme.base
+        border.width: 1
+        border.color: isCurrentMonth ? Theme.blue : Theme.moduleBorder
+
+        ColumnLayout {
+            id: miniLayout
+
+            anchors.centerIn: parent
+            spacing: 4
+
+            Rectangle {
                 Layout.fillWidth: true
-                horizontalAlignment: Text.AlignHCenter
-                text: modelData
-                color: index > 4 ? Theme.red : Theme.overlay1
-                font.pixelSize: Theme.fontSizeSmall
-                font.weight: Font.DemiBold
+                implicitHeight: 26
+                radius: Theme.buttonRadius
+                color: miniTitleMouse.containsMouse ? Theme.surface0 : "transparent"
+
+                BarText {
+                    anchors.centerIn: parent
+                    text: Qt.formatDate(new Date(2000, mini.month, 1), "MMMM")
+                    color: mini.isCurrentMonth ? Theme.blue : Theme.lavender
+                    font.weight: Font.Bold
+                }
+
+                MouseArea {
+                    id: miniTitleMouse
+
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.openMonth(root.viewYear, mini.month)
+                }
+            }
+
+            GridLayout {
+                columns: 7
+                rowSpacing: 1
+                columnSpacing: 2
+
+                Repeater {
+                    model: 7
+
+                    delegate: BarText {
+                        required property int index
+                        readonly property var day: root.weekdayAt(index)
+
+                        Layout.preferredWidth: root.miniCellWidth
+                        Layout.preferredHeight: 18
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        text: Qt.formatDate(day, "ddd").slice(0, 2)
+                        color: root.isWeekend(day) ? Theme.red : Theme.overlay1
+                        font.pixelSize: 11
+                        font.weight: Font.DemiBold
+                    }
+                }
+
+                Repeater {
+                    model: mini.monthCells
+
+                    delegate: Rectangle {
+                        id: miniDay
+
+                        required property var modelData
+                        readonly property bool isToday: modelData.inMonth && root.sameDay(modelData.date, root.today)
+                        readonly property bool isSelected: modelData.inMonth && root.sameDay(modelData.date, root.selectedDate)
+
+                        Layout.preferredWidth: root.miniCellWidth
+                        Layout.preferredHeight: root.miniCellHeight
+                        radius: 6
+                        color: isToday ? Theme.blue : miniDayMouse.containsMouse && modelData.inMonth ? Theme.surface1 : "transparent"
+                        border.width: isSelected && !isToday ? 1 : 0
+                        border.color: Theme.lavender
+
+                        BarText {
+                            anchors.centerIn: parent
+                            visible: miniDay.modelData.inMonth
+                            text: miniDay.modelData.date.getDate()
+                            color: miniDay.isToday ? Theme.crust : root.isWeekend(miniDay.modelData.date) ? Theme.red : Theme.subtext1
+                            font.pixelSize: 13
+                            font.weight: miniDay.isToday || miniDay.isSelected ? Font.Bold : Font.Medium
+                        }
+
+                        MouseArea {
+                            id: miniDayMouse
+
+                            anchors.fill: parent
+                            enabled: miniDay.modelData.inMonth
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.selectedDate = root.dateOnly(miniDay.modelData.date)
+                            onDoubleClicked: {
+                                root.select(miniDay.modelData.date);
+                                root.yearView = false;
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 
-    GridLayout {
-        visible: !root.yearView
-        Layout.fillWidth: true
-        columns: 7
-        rowSpacing: 6
-        columnSpacing: 4
+    ColumnLayout {
+        id: calendarBody
 
-        Repeater {
-            model: root.cells
+        Layout.alignment: Qt.AlignHCenter
+        spacing: 12
+        Keys.onPressed: event => root.handleKey(event)
 
-            delegate: Rectangle {
-                id: dayCell
+        // ---- navigation row ----
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
 
-                required property var modelData
-                required property int index
-                readonly property bool valid: modelData.day > 0
-                readonly property bool today: valid && root.sameDay(modelData.date, root.currentTime)
-                readonly property bool selected: valid && root.sameDay(modelData.date, root.selectedDate)
+            NavButton {
+                text: "‹"
+                onClicked: root.page(-1)
+            }
 
+            Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 36
-                opacity: valid ? 1 : 0
-                color: selected ? Theme.blue : dayMouse.containsMouse ? Theme.surface1 : today ? Theme.surface0 : "transparent"
-                radius: 9
-                border.width: today && !selected ? 1 : 0
-                border.color: Theme.blue
+                implicitHeight: Theme.buttonHeight + 4
+                radius: Theme.buttonRadius
+                color: titleMouse.containsMouse ? Theme.surface0 : "transparent"
 
                 Behavior on color {
                     ColorAnimation {
@@ -185,130 +390,241 @@ BarPopup {
 
                 BarText {
                     anchors.centerIn: parent
-                    text: dayCell.valid ? dayCell.modelData.day : ""
-                    color: dayCell.selected ? Theme.crust : dayCell.today ? Theme.blue : dayCell.index % 7 > 4 ? Theme.red : Theme.text
-                    font.pixelSize: Theme.fontSizeSmall
-                    font.weight: dayCell.today || dayCell.selected ? Font.Bold : Font.Medium
+                    text: root.yearView ? `${root.viewYear}  ▴` : `${Qt.formatDate(new Date(root.viewYear, root.viewMonth, 1), "MMMM yyyy")}  ▾`
+                    color: Theme.lavender
+                    font.pixelSize: 18
+                    font.weight: Font.DemiBold
                 }
 
                 MouseArea {
-                    id: dayMouse
+                    id: titleMouse
 
                     anchors.fill: parent
-                    enabled: dayCell.valid
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: root.selectedDate = dayCell.modelData.date
+                    onClicked: root.yearView = !root.yearView
                 }
             }
+
+            TextButton {
+                text: root.yearView ? "Month" : "Year"
+                padding: 20
+                implicitHeight: Theme.buttonHeight + 4
+                onClicked: root.yearView = !root.yearView
+            }
+
+            TextButton {
+                text: "Today"
+                padding: 20
+                implicitHeight: Theme.buttonHeight + 4
+                enabled: !root.viewingToday
+                opacity: enabled ? 1 : 0.4
+                onClicked: {
+                    root.yearView = false;
+                    root.goToday();
+                }
+            }
+
+            NavButton {
+                text: "›"
+                onClicked: root.page(1)
+            }
         }
-    }
 
-    GridLayout {
-        visible: root.yearView
-        Layout.fillWidth: true
-        columns: 6
-        rowSpacing: 10
-        columnSpacing: 10
+        // ---- month view / year view ----
+        Item {
+            Layout.fillWidth: true
+            implicitWidth: root.yearView ? yearGrid.implicitWidth : monthView.implicitWidth
+            implicitHeight: root.yearView ? yearGrid.implicitHeight : monthView.implicitHeight
+            clip: true
 
-        Repeater {
-            model: root.yearView ? 12 : 0
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.NoButton
 
-            delegate: Rectangle {
-                id: monthTile
+                onWheel: function (wheel) {
+                    const delta = wheel.angleDelta.y !== 0 ? wheel.angleDelta.y : wheel.pixelDelta.y;
+                    if (delta === 0)
+                        return;
+                    root.page(delta > 0 ? -1 : 1);
+                    wheel.accepted = true;
+                }
+            }
 
-                required property int index
-                readonly property int month: index
+            RowLayout {
+                id: monthView
 
-                Layout.fillWidth: true
-                Layout.preferredHeight: 180
-                color: Theme.base
-                radius: 10
-                border.width: 1
-                border.color: Theme.moduleBorder
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: root.cellSpacing
+                visible: !root.yearView
 
+                // ISO week numbers
                 ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: 8
-                    spacing: 4
+                    visible: root.showWeekNumbers
+                    Layout.alignment: Qt.AlignTop
+                    spacing: root.cellSpacing
 
                     BarText {
-                        Layout.fillWidth: true
+                        Layout.preferredWidth: root.weekColumnWidth
+                        Layout.preferredHeight: 24
                         horizontalAlignment: Text.AlignHCenter
-                        text: Qt.formatDateTime(new Date(root.currentTime.getFullYear(), monthTile.month, 1), "MMM")
-                        color: Theme.lavender
-                        font.pixelSize: 18
-                        font.weight: Font.Bold
+                        verticalAlignment: Text.AlignVCenter
+                        text: "Wk"
+                        color: Theme.surface2
+                        font.pixelSize: 12
+                    }
 
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                root.displayedYear = root.currentTime.getFullYear();
-                                root.displayedMonth = monthTile.month;
-                                root.yearView = false;
+                    Repeater {
+                        model: 6
+
+                        delegate: BarText {
+                            required property int index
+
+                            Layout.preferredWidth: root.weekColumnWidth
+                            Layout.preferredHeight: root.cellHeight
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            // Week of the Monday in this row.
+                            text: root.isoWeek(root.cells[index * 7 + (8 - root.weekStart) % 7].date)
+                            color: Theme.overlay1
+                            font.pixelSize: 12
+                        }
+                    }
+                }
+
+                ColumnLayout {
+                    spacing: root.cellSpacing
+                    opacity: root.slideOpacity
+                    transform: Translate {
+                        x: root.slideOffset
+                    }
+
+                    // weekday header
+                    RowLayout {
+                        spacing: root.cellSpacing
+
+                        Repeater {
+                            model: 7
+
+                            delegate: BarText {
+                                required property int index
+                                readonly property var day: root.weekdayAt(index)
+
+                                Layout.preferredWidth: root.cellWidth
+                                Layout.preferredHeight: 24
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                text: Qt.formatDate(day, "ddd")
+                                color: root.isWeekend(day) ? Theme.red : Theme.overlay1
+                                font.pixelSize: 13
+                                font.weight: Font.DemiBold
                             }
                         }
                     }
 
                     GridLayout {
-                        Layout.fillWidth: true
                         columns: 7
-                        rowSpacing: 0
-                        columnSpacing: 0
+                        rowSpacing: root.cellSpacing
+                        columnSpacing: root.cellSpacing
 
                         Repeater {
-                            model: root.monthCells(root.currentTime.getFullYear(), monthTile.month, true)
+                            model: root.cells
 
                             delegate: Rectangle {
-                                id: miniDay
+                                id: cell
 
                                 required property var modelData
-                                required property int index
-                                readonly property bool valid: modelData.day > 0
-                                readonly property bool today: valid && root.sameDay(modelData.date, root.currentTime)
-                                readonly property bool selected: valid && root.sameDay(modelData.date, root.selectedDate)
+                                readonly property bool isToday: root.sameDay(modelData.date, root.today)
+                                readonly property bool isSelected: root.sameDay(modelData.date, root.selectedDate)
 
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 20
-                                opacity: valid ? 1 : 0
-                                color: selected ? Theme.lavender : today ? Theme.blue : "transparent"
-                                radius: 4
+                                Layout.preferredWidth: root.cellWidth
+                                Layout.preferredHeight: root.cellHeight
+                                radius: Theme.buttonRadius
+                                color: isToday ? Theme.blue : cellMouse.containsMouse ? Theme.surface1 : isSelected ? Theme.surface0 : "transparent"
+                                border.width: isSelected && !isToday ? 1 : 0
+                                border.color: Theme.lavender
+
+                                Behavior on color {
+                                    ColorAnimation {
+                                        duration: Theme.animationDuration
+                                    }
+                                }
 
                                 BarText {
                                     anchors.centerIn: parent
-                                    text: miniDay.valid ? miniDay.modelData.day : ""
-                                    color: miniDay.selected || miniDay.today ? Theme.crust : miniDay.index % 7 > 4 ? Theme.red : Theme.subtext1
-                                    font.pixelSize: 14
-                                    font.weight: miniDay.today || miniDay.selected ? Font.Bold : Font.Medium
+                                    text: cell.modelData.date.getDate()
+                                    opacity: cell.modelData.inMonth ? 1 : 0.35
+                                    color: cell.isToday ? Theme.crust : root.isWeekend(cell.modelData.date) ? Theme.red : Theme.text
+                                    font.pixelSize: Theme.fontSize
+                                    font.weight: cell.isToday || cell.isSelected ? Font.Bold : Font.Medium
                                 }
 
                                 MouseArea {
+                                    id: cellMouse
+
                                     anchors.fill: parent
-                                    enabled: miniDay.valid
+                                    hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.openDay(miniDay.modelData.date, monthTile.month)
+                                    onClicked: root.select(cell.modelData.date)
                                 }
                             }
                         }
                     }
                 }
             }
+
+            GridLayout {
+                id: yearGrid
+
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: root.yearView
+                columns: root.yearColumns
+                rowSpacing: 12
+                columnSpacing: 12
+                opacity: root.slideOpacity
+                transform: Translate {
+                    x: root.slideOffset
+                }
+
+                Repeater {
+                    // Only build the 12 mini months while the year view is open.
+                    model: root.yearView ? 12 : 0
+
+                    delegate: MiniMonth {
+                        required property int index
+
+                        month: index
+                    }
+                }
+            }
         }
-    }
 
-    Rectangle {
-        Layout.fillWidth: true
-        implicitHeight: 1
-        color: Theme.moduleBorder
-    }
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 1
+            color: Theme.moduleBorder
+        }
 
-    BarText {
-        Layout.fillWidth: true
-        horizontalAlignment: Text.AlignHCenter
-        text: Qt.formatDateTime(root.selectedDate, "dddd, MMMM d, yyyy")
-        color: Theme.subtext1
-        font.pixelSize: Theme.fontSizeSmall
-        elide: Text.ElideRight
+        // ---- selected date summary ----
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+
+            BarText {
+                text: root.relativeLabel(root.selectedDate)
+                color: Theme.lavender
+                font.weight: Font.Bold
+            }
+
+            Item {
+                Layout.fillWidth: true
+            }
+
+            BarText {
+                text: Qt.formatDate(root.selectedDate, "dddd, d MMMM yyyy") + `  ·  Week ${root.isoWeek(root.selectedDate)}`
+                color: Theme.subtext1
+                font.pixelSize: Theme.fontSizeSmall
+            }
+        }
     }
 }

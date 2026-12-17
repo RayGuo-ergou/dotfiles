@@ -11,6 +11,8 @@ PanelWindow {
     property string title: ""
     property alias headerActions: actionsRow.data
     default property alias content: body.data
+    // Items that get key events first (Escape still closes if they don't accept it).
+    property list<Item> keyTargets
 
     // Emitted on click outside, Escape or the close button. The owner hides the popup.
     signal closeRequested
@@ -39,6 +41,7 @@ PanelWindow {
     Item {
         anchors.fill: parent
         focus: true
+        Keys.forwardTo: root.keyTargets
         Keys.onEscapePressed: root.closeRequested()
     }
 

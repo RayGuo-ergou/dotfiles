@@ -12,7 +12,6 @@ Module {
 
     property CalendarPopup calendar: CalendarPopup {
         barWindow: QsWindow.window
-        currentTime: clock.date
         visible: root.calendarOpen
         onCloseRequested: root.calendarOpen = false
     }
