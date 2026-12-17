@@ -7,14 +7,19 @@ import qs.services
 
 // A single notification. `toast: true` for popups: swipe/× only hide the toast
 // (it stays in history), hovering pauses the countdown, and a progress bar shows
-// the time left. In history, swipe/× dismiss it for good.
+// the time left. In history, swipe/× dismiss it for good. When `stacked` (the
+// front card of a collapsed group) a click expands the group instead of
+// running the default action.
 Rectangle {
     id: root
 
     required property NotificationItem item
     property bool toast: false
     property bool expanded: false
+    property bool stacked: false
     property real swipeX: 0
+
+    signal expandRequested
 
     readonly property bool hasImage: item.image.length > 0
     readonly property bool hasAppIcon: item.appIcon.length > 0
@@ -58,7 +63,7 @@ Rectangle {
     MouseArea {
         anchors.fill: parent
         preventStealing: true
-        cursorShape: root.item.hasDefaultAction ? Qt.PointingHandCursor : Qt.ArrowCursor
+        cursorShape: root.stacked || root.item.hasDefaultAction ? Qt.PointingHandCursor : Qt.ArrowCursor
         property real pressX: 0
         property bool dragged: false
 
@@ -80,7 +85,11 @@ Rectangle {
                 root.close();
         }
         onClicked: {
-            if (!dragged && root.item.hasDefaultAction)
+            if (dragged)
+                return;
+            if (root.stacked)
+                root.expandRequested();
+            else if (root.item.hasDefaultAction)
                 root.item.invokeDefault();
         }
         onCanceled: {

@@ -107,30 +107,38 @@ Column {
             values: root.expanded ? root.group.items : root.group.items.slice(0, 1)
         }
 
-        delegate: NotificationCard {
+        delegate: Item {
+            id: entry
+
             required property NotificationItem modelData
+            required property int index
+            // Front card of a collapsed group with more behind it.
+            readonly property bool stacked: index === 0 && !root.expanded && root.hiddenCount > 0
 
             width: root.width
-            item: modelData
-        }
-    }
+            height: card.height + (stacked ? 8 : 0)
 
-    // Stacked-card hint when collapsed.
-    Item {
-        visible: !root.expanded && root.hiddenCount > 0
-        width: parent.width
-        height: 4
-        z: -1
+            // Peeking "card behind"; declared first so it renders under the real card.
+            Rectangle {
+                visible: entry.stacked
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: card.height - 12
+                width: parent.width - 24
+                height: 20
+                radius: Theme.moduleRadius
+                color: Theme.surface0
+                border.width: 1
+                border.color: Theme.moduleBorder
+            }
 
-        Rectangle {
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: -12
-            width: parent.width - 24
-            height: 16
-            radius: Theme.moduleRadius
-            color: Theme.surface0
-            border.width: 1
-            border.color: Theme.moduleBorder
+            NotificationCard {
+                id: card
+
+                width: parent.width
+                item: entry.modelData
+                stacked: entry.stacked
+                onExpandRequested: root.toggleExpanded()
+            }
         }
     }
 }
