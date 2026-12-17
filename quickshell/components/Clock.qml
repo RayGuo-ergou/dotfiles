@@ -1,52 +1,50 @@
-import Quickshell.Io
 import QtQuick
-import "../config"
+import Quickshell
+import qs.config
 
-Rectangle {
-  id: root
-  property string displayText
-  property bool showDate: false
+Module {
+    id: root
 
-  color: AppStyle.clockBackgroundColor
-  radius: AppStyle.clockBorderRadius
-  implicitWidth: clockText.implicitWidth + AppStyle.clockHorizontalPadding
+    property bool detailed: false
+    property bool calendarOpen: false
 
-  Text {
-    id: clockText
-    anchors.centerIn: parent
-    font.pixelSize: AppStyle.clockFontPixelSize
-    text: root.displayText
-    color: root.showDate
-      ? AppStyle.clockDateTextColor
-      : AppStyle.clockTimeTextColor
-  }
+    spacing: 8
 
-  MouseArea {
-    anchors.fill: parent
-    hoverEnabled: true
-    cursorShape: Qt.PointingHandCursor
-    onClicked: {
-      root.showDate = !root.showDate
-      dateProc.running = true
+    property CalendarPopup calendar: CalendarPopup {
+        barWindow: QsWindow.window
+        visible: root.calendarOpen
+        onCloseRequested: root.calendarOpen = false
     }
-  }
 
-  Process {
-    id: dateProc
-    command: root.showDate
-      ? ["date", "+%A, %B %-d, %Y"]
-      : ["date", "+%I:%M:%S %p"]
-    running: true
-
-    stdout: StdioCollector {
-      onStreamFinished: root.displayText = this.text.trim()
+    onClicked: function (mouse) {
+        if (mouse.button === Qt.LeftButton)
+            root.detailed = !root.detailed;
+        else if (mouse.button === Qt.RightButton)
+            root.calendarOpen = !root.calendarOpen;
     }
-  }
 
-  Timer {
-    interval: 1000
-    running: true
-    repeat: true
-    onTriggered: dateProc.running = true
-  }
+    SystemClock {
+        id: clock
+
+        precision: root.detailed ? SystemClock.Seconds : SystemClock.Minutes
+    }
+
+    BarText {
+        text: Qt.formatDateTime(clock.date, root.detailed ? "dddd, MMMM d, yyyy" : "ddd  MMM d")
+        color: Theme.subtext1
+        font.pixelSize: Theme.fontSizeSmall
+    }
+
+    Rectangle {
+        implicitWidth: 4
+        implicitHeight: 4
+        radius: 2
+        color: Theme.surface2
+    }
+
+    BarText {
+        text: Qt.formatDateTime(clock.date, root.detailed ? "HH:mm:ss" : "HH:mm")
+        color: Theme.blue
+        font.weight: Font.Bold
+    }
 }

@@ -9,6 +9,9 @@ hl.env("HYPRCURSOR_SIZE", tostring(vars.cursorSize))
 -- hl.env("GTK_THEME", "Adwaita:dark")
 hl.env("DATAGRIP_JDK", "/opt/datagrip/jbr")
 
+-- Quickshell
+hl.env("QS_ICON_THEME", "Adwaita")
+
 -- Input method (fcitx5 / Rime)
 hl.env("XMODIFIERS", "@im=fcitx") -- XWayland apps
 hl.env("QT_IM_MODULE", "fcitx") -- Qt apps (e.g. Calibre)

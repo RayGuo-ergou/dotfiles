@@ -1,310 +1,161 @@
-import Quickshell.Io
-import Quickshell
 import QtQuick
-import "../config"
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Services.Pipewire
+import qs.config
 
-Rectangle {
-  id: root
-  property int outputPercent: 0
-  property int inputPercent: 0
-  property bool outputMuted: false
-  property bool inputMuted: false
-  property bool menuVisible: false
+Module {
+    id: root
 
-  color: AppStyle.volumeBackgroundColor
-  radius: AppStyle.volumeBorderRadius
-  implicitWidth: contentRow.implicitWidth + AppStyle.volumeHorizontalPadding
+    readonly property PwNode sink: Pipewire.defaultAudioSink
+    readonly property PwNode source: Pipewire.defaultAudioSource
 
-  function parseVolumeState(payload) {
-    const lines = payload.trim().split("\n")
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i].trim()
-      if (line.length === 0) {
-        continue
-      }
+    interactive: false
+    horizontalPadding: 6
+    spacing: 4
 
-      const parts = line.split(/\s+/)
-      if (parts.length < 3) {
-        continue
-      }
-
-      const key = parts[0]
-      const pct = Number(parts[1])
-      const muted = parts[2] === "1"
-      if (Number.isNaN(pct)) {
-        continue
-      }
-
-      if (key === "OUT") {
-        root.outputPercent = pct
-        root.outputMuted = muted
-      } else if (key === "IN") {
-        root.inputPercent = pct
-        root.inputMuted = muted
-      }
-    }
-  }
-
-  function clampPercent(value) {
-    return Math.max(0, Math.min(100, value))
-  }
-
-  function percentFromY(y, height) {
-    if (height <= 0) {
-      return 0
+    PwObjectTracker {
+        objects: [root.sink, root.source]
     }
 
-    const ratio = 1 - (y / height)
-    return clampPercent(Math.round(ratio * 100))
-  }
+    component AudioControl: Rectangle {
+        id: control
 
-  function setOutputPercent(value) {
-    const pct = clampPercent(value)
-    volumeCommand.command = ["sh", AppStyle.scriptsDir + "volume-set-output.sh", pct.toString()]
-    volumeCommand.running = true
-  }
+        required property PwNode node
+        required property bool microphone
+        readonly property string deviceName: node?.description || node?.nickname || node?.name || ""
 
-  function setInputPercent(value) {
-    const pct = clampPercent(value)
-    volumeCommand.command = ["sh", AppStyle.scriptsDir + "volume-set-input.sh", pct.toString()]
-    volumeCommand.running = true
-  }
+        readonly property PwNodeAudio audio: node !== null && node.audio !== null ? node.audio : null
+        readonly property int percent: audio !== null ? Math.round(audio.volume * 100) : 0
+        readonly property bool muted: audio !== null && audio.muted
+        readonly property string icon: {
+            if (microphone)
+                return muted ? "󰍭" : "󰍬";
+            if (muted)
+                return "󰖁";
+            if (percent < 34)
+                return "󰕿";
+            if (percent < 67)
+                return "󰖀";
+            return "󰕾";
+        }
 
-  function adjustOutputByStep(direction) {
-    const delta = AppStyle.volumeWheelStepPercent * direction
-    setOutputPercent(outputPercent + delta)
-  }
+        implicitWidth: controlRow.implicitWidth + 12
+        implicitHeight: Theme.controlSize
+        radius: Theme.controlRadius
+        opacity: audio !== null ? 1 : 0.4
+        color: audio !== null && audioMouse.containsMouse ? Theme.surface1 : "transparent"
 
-  function handleWheel(delta) {
-    if (delta > 0) {
-      adjustOutputByStep(1)
-    } else if (delta < 0) {
-      adjustOutputByStep(-1)
+        Behavior on color {
+            ColorAnimation {
+                duration: Theme.animationDuration
+            }
+        }
+
+        RowLayout {
+            id: controlRow
+
+            width: implicitWidth
+            height: implicitHeight
+            anchors.centerIn: parent
+            spacing: 5
+
+            BarText {
+                text: control.icon
+                color: control.muted ? Theme.red : control.microphone ? Theme.teal : Theme.blue
+                font.pixelSize: Theme.fontSize + 1
+            }
+
+            BarText {
+                text: control.audio !== null ? control.percent + "%" : "--"
+                color: control.muted ? Theme.red : Theme.text
+                font.pixelSize: Theme.fontSizeSmall
+            }
+        }
+
+        MouseArea {
+            id: audioMouse
+
+            anchors.fill: parent
+            enabled: control.audio !== null
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+
+            onClicked: control.audio.muted = !control.audio.muted
+            onWheel: function (wheel) {
+                const delta = wheel.angleDelta.y !== 0 ? wheel.angleDelta.y : wheel.pixelDelta.y;
+                if (delta === 0)
+                    return;
+                const step = delta > 0 ? 0.05 : -0.05;
+                control.audio.volume = Math.max(0, Math.min(1, control.audio.volume + step));
+                // Unmute the speaker when turning it up; never silently unmute the mic.
+                if (!control.microphone)
+                    control.audio.muted = false;
+                wheel.accepted = true;
+            }
+        }
+
+        BarTooltip {
+            target: control
+            shown: audioMouse.containsMouse
+            text: {
+                const what = control.microphone ? "Microphone" : "Output";
+                const level = control.audio === null ? "unavailable" : control.muted ? "muted" : `${control.percent}%`;
+                return control.deviceName.length > 0 ? `${what} · ${level}\n${control.deviceName}` : `${what} · ${level}`;
+            }
+        }
     }
-  }
 
-  Row {
-    id: contentRow
-    anchors.centerIn: parent
-    spacing: AppStyle.spacingSm
-
-    Row {
-      spacing: AppStyle.spacingXs
-
-      Text {
-        text: root.outputMuted ? AppStyle.volumeOutputMutedIcon : AppStyle.volumeOutputIcon
-        font.pixelSize: AppStyle.volumeFontPixelSize
-        color: root.outputMuted ? AppStyle.volumeMutedIconColor : AppStyle.volumeIconColor
-      }
-
-      Text {
-        text: root.outputPercent + "%"
-        font.pixelSize: AppStyle.volumeFontPixelSize
-        color: root.outputMuted ? AppStyle.volumeMutedTextColor : AppStyle.volumeTextColor
-      }
+    AudioControl {
+        node: root.sink
+        microphone: false
     }
-
-    Row {
-      spacing: AppStyle.spacingXs
-
-      Text {
-        text: root.inputMuted ? AppStyle.volumeInputMutedIcon : AppStyle.volumeInputIcon
-        font.pixelSize: AppStyle.volumeFontPixelSize
-        color: root.inputMuted ? AppStyle.volumeMutedIconColor : AppStyle.volumeIconColor
-      }
-
-      Text {
-        text: root.inputPercent + "%"
-        font.pixelSize: AppStyle.volumeFontPixelSize
-        color: root.inputMuted ? AppStyle.volumeMutedTextColor : AppStyle.volumeTextColor
-      }
-    }
-  }
-
-  MouseArea {
-    anchors.fill: parent
-    hoverEnabled: true
-    cursorShape: Qt.PointingHandCursor
-    preventStealing: true
-    scrollGestureEnabled: true
-    onClicked: root.menuVisible = !root.menuVisible
-    onWheel: function(wheel) {
-      const delta = wheel.angleDelta.y !== 0 ? wheel.angleDelta.y : wheel.pixelDelta.y
-      root.handleWheel(delta)
-      wheel.accepted = true
-    }
-  }
-
-  WheelHandler {
-    target: null
-    onWheel: function(event) {
-      const delta = event.angleDelta.y !== 0 ? event.angleDelta.y : event.pixelDelta.y
-      root.handleWheel(delta)
-      event.accepted = true
-    }
-  }
-
-  PopupWindow {
-    id: clickOutsideCatcher
-    anchor.window: QsWindow.window
-    anchor.rect.x: 0
-    anchor.rect.y: 0
-    implicitWidth: QsWindow.window ? QsWindow.window.width : 0
-    implicitHeight: QsWindow.window ? QsWindow.window.height : 0
-    color: "transparent"
-    visible: root.menuVisible
-
-    MouseArea {
-      anchors.fill: parent
-      onClicked: root.menuVisible = false
-    }
-  }
-
-  PopupWindow {
-    id: volumeMenu
-    anchor.window: QsWindow.window
-    anchor.rect.x: Math.round(root.mapToItem(null, 0, 0).x + ((root.width - width) / 2))
-    anchor.rect.y: Math.round(root.mapToItem(null, 0, root.height).y + AppStyle.volumeMenuOffsetY)
-    implicitWidth: AppStyle.volumeMenuWidth
-    visible: root.menuVisible
-    color: "transparent"
 
     Rectangle {
-      anchors.fill: parent
-      color: AppStyle.volumeMenuBackgroundColor
-      radius: AppStyle.volumeMenuRadius
+        implicitWidth: 1
+        implicitHeight: 16
+        color: Theme.surface1
     }
 
-    implicitHeight: sliderRow.implicitHeight + AppStyle.volumeMenuSpacing * 2
+    AudioControl {
+        node: root.source
+        microphone: true
+    }
 
-    Row {
-      id: sliderRow
-      anchors.centerIn: parent
-      spacing: AppStyle.volumeMenuSpacing
+    Rectangle {
+        id: settingsButton
 
-      Column {
-        spacing: AppStyle.spacingXs
+        implicitWidth: Theme.controlSize
+        implicitHeight: Theme.controlSize
+        radius: Theme.controlRadius
+        color: settingsMouse.containsMouse ? Theme.surface1 : "transparent"
 
-        Text {
-          anchors.horizontalCenter: parent.horizontalCenter
-          text: root.outputMuted ? AppStyle.volumeOutputMutedIcon : AppStyle.volumeOutputIcon
-          font.pixelSize: AppStyle.volumeMenuIconPixelSize
-          color: root.outputMuted ? AppStyle.volumeMutedIconColor : AppStyle.volumeIconColor
-        }
-
-        Item {
-          width: AppStyle.volumeMenuSliderWidth
-          height: AppStyle.volumeMenuSliderHeight
-
-          Rectangle {
-            anchors.fill: parent
-            radius: AppStyle.radiusSm
-            color: AppStyle.volumeMenuSliderTrackColor
-          }
-
-          Rectangle {
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            height: Math.round(parent.height * (root.outputPercent / 100))
-            radius: AppStyle.radiusSm
-            color: root.outputMuted ? AppStyle.volumeMutedIconColor : AppStyle.volumeMenuSliderFillColor
-          }
-
-          MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onPressed: function(mouse) { root.setOutputPercent(root.percentFromY(mouse.y, parent.height)) }
-            onPositionChanged: function(mouse) {
-              if (pressed) {
-                root.setOutputPercent(root.percentFromY(mouse.y, parent.height))
-              }
+        Behavior on color {
+            ColorAnimation {
+                duration: Theme.animationDuration
             }
-          }
         }
 
-        Text {
-          anchors.horizontalCenter: parent.horizontalCenter
-          text: root.outputPercent + "%"
-          font.pixelSize: AppStyle.fontSizeSm
-          color: root.outputMuted ? AppStyle.volumeMutedTextColor : AppStyle.volumeMenuTextColor
-        }
-      }
-
-      Column {
-        spacing: AppStyle.spacingXs
-
-        Text {
-          anchors.horizontalCenter: parent.horizontalCenter
-          text: root.inputMuted ? AppStyle.volumeInputMutedIcon : AppStyle.volumeInputIcon
-          font.pixelSize: AppStyle.volumeMenuIconPixelSize
-          color: root.inputMuted ? AppStyle.volumeMutedIconColor : AppStyle.volumeIconColor
+        BarText {
+            anchors.centerIn: parent
+            text: "󰒓"
+            color: settingsMouse.containsMouse ? Theme.lavender : Theme.subtext1
+            font.pixelSize: Theme.fontSize
         }
 
-        Item {
-          width: AppStyle.volumeMenuSliderWidth
-          height: AppStyle.volumeMenuSliderHeight
+        MouseArea {
+            id: settingsMouse
 
-          Rectangle {
             anchors.fill: parent
-            radius: AppStyle.radiusSm
-            color: AppStyle.volumeMenuSliderTrackColor
-          }
-
-          Rectangle {
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            height: Math.round(parent.height * (root.inputPercent / 100))
-            radius: AppStyle.radiusSm
-            color: root.inputMuted ? AppStyle.volumeMutedIconColor : AppStyle.volumeMenuSliderFillColor
-          }
-
-          MouseArea {
-            anchors.fill: parent
+            hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onPressed: function(mouse) { root.setInputPercent(root.percentFromY(mouse.y, parent.height)) }
-            onPositionChanged: function(mouse) {
-              if (pressed) {
-                root.setInputPercent(root.percentFromY(mouse.y, parent.height))
-              }
-            }
-          }
+            onClicked: Quickshell.execDetached(["pavucontrol"])
         }
 
-        Text {
-          anchors.horizontalCenter: parent.horizontalCenter
-          text: root.inputPercent + "%"
-          font.pixelSize: AppStyle.fontSizeSm
-          color: root.inputMuted ? AppStyle.volumeMutedTextColor : AppStyle.volumeMenuTextColor
+        BarTooltip {
+            target: settingsButton
+            shown: settingsMouse.containsMouse
+            text: "Sound settings"
         }
-      }
     }
-  }
-
-  Process {
-    id: volumeProc
-    command: ["sh", AppStyle.scriptsDir + "volume-status.sh"]
-    running: true
-
-    stdout: StdioCollector {
-      onStreamFinished: root.parseVolumeState(this.text)
-    }
-  }
-
-  Process {
-    id: volumeCommand
-    running: false
-  }
-
-  Timer {
-    interval: AppStyle.volumePollIntervalMs
-    running: true
-    repeat: true
-    onTriggered: {
-      if (!volumeProc.running) {
-        volumeProc.running = true
-      }
-    }
-  }
 }

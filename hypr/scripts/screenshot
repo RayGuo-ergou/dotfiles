@@ -27,7 +27,6 @@ grim -g "$region" "$filename" &&
     wl-copy <"$filename" &&
     {
         # Send clickable notification and handle response
-        # TODO: config swaync style for screenshot category
         response=$(notify-send "Screenshot Taken" "Click to edit with Swappy" \
             --icon="$filename" \
             --app-name="Screenshot" \
@@ -35,7 +34,7 @@ grim -g "$region" "$filename" &&
             --action="edit=Edit with Swappy" \
             --action="open=Open Folder" \
             --action="default=default" \
-            --expire-time=5000 \
+            --expire-time=30000 \
             --wait)
 
         case "$response" in

@@ -1,287 +1,95 @@
-import Quickshell.Io
-import Quickshell
 import QtQuick
-import "../config"
+import QtQuick.Layouts
+import Quickshell.Services.Mpris
+import qs.config
 
-Rectangle {
-  id: root
-  property string mediaText: ""
-  property string mediaStatus: ""
-  property string mediaPlayer: ""
-  property string mediaArtist: ""
-  property string mediaTitle: ""
-  property string mediaAlbum: ""
-  property bool menuVisible: false
+Module {
+    id: root
 
-  visible: mediaText.length > 0
-  onVisibleChanged: {
-    if (!visible) {
-      menuVisible = false
-    }
-  }
-
-  color: AppStyle.mediaBackgroundColor
-  radius: AppStyle.mediaBorderRadius
-  implicitWidth: contentRow.implicitWidth + AppStyle.mediaHorizontalPadding
-
-  function clearMedia() {
-    mediaStatus = ""
-    mediaPlayer = ""
-    mediaArtist = ""
-    mediaTitle = ""
-    mediaAlbum = ""
-    mediaText = ""
-  }
-
-  function parseMetadata(payload) {
-    const raw = payload.trim()
-    if (raw.length === 0) {
-      clearMedia()
-      return
-    }
-
-    let status = ""
-    let player = ""
-    let artist = ""
-    let title = ""
-    let album = ""
-
-    const lines = raw.split("\n")
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i].trim()
-      if (line.length === 0) {
-        continue
-      }
-
-      const splitAt = line.indexOf(" ")
-      const key = splitAt === -1 ? line : line.slice(0, splitAt)
-      const value = splitAt === -1 ? "" : line.slice(splitAt + 1).trim()
-
-      if (key === "STATUS") {
-        status = value
-      } else if (key === "PLAYER") {
-        player = value
-      } else if (key === "ARTIST") {
-        artist = value
-      } else if (key === "TITLE") {
-        title = value
-      } else if (key === "ALBUM") {
-        album = value
-      }
-    }
-
-    if (status !== "Playing") {
-      clearMedia()
-      return
-    }
-
-    mediaStatus = status
-    mediaPlayer = player
-    mediaArtist = artist
-    mediaTitle = title
-    mediaAlbum = album
-
-    if (mediaArtist.length > 0 && mediaTitle.length > 0) {
-      mediaText = mediaArtist + " - " + mediaTitle
-    } else if (mediaTitle.length > 0) {
-      mediaText = mediaTitle
-    } else if (mediaArtist.length > 0) {
-      mediaText = mediaArtist
-    } else {
-      mediaText = mediaPlayer
-    }
-  }
-
-  function runMediaCommand(args, closeMenu) {
-    mediaCommand.command = args
-    mediaCommand.running = true
-
-    if (closeMenu === undefined || closeMenu) {
-      menuVisible = false
-    }
-
-    if (!mediaProc.running) {
-      mediaProc.running = true
-    }
-  }
-
-  Row {
-    id: contentRow
-    anchors.centerIn: parent
-    spacing: AppStyle.spacingXs
-
-    Text {
-      text: AppStyle.mediaIcon
-      font.pixelSize: AppStyle.mediaFontPixelSize
-      color: AppStyle.mediaIconColor
-    }
-
-    Text {
-      text: root.mediaText
-      font.pixelSize: AppStyle.mediaFontPixelSize
-      color: AppStyle.mediaTextColor
-      elide: Text.ElideRight
-      maximumLineCount: 1
-      width: Math.min(implicitWidth, AppStyle.mediaMaxTextWidth)
-    }
-  }
-
-  MouseArea {
-    anchors.fill: parent
-    hoverEnabled: true
-    cursorShape: Qt.PointingHandCursor
-    enabled: root.visible
-    onClicked: {
-      root.menuVisible = !root.menuVisible
-    }
-  }
-
-  PopupWindow {
-    id: clickOutsideCatcher
-    anchor.window: QsWindow.window
-    anchor.rect.x: 0
-    anchor.rect.y: 0
-    implicitWidth: QsWindow.window ? QsWindow.window.width : 0
-    implicitHeight: QsWindow.window ? QsWindow.window.height : 0
-    color: "transparent"
-    visible: root.menuVisible
-
-    MouseArea {
-      anchors.fill: parent
-      onClicked: root.menuVisible = false
-    }
-  }
-
-  PopupWindow {
-    id: mediaMenu
-    anchor.window: QsWindow.window
-    anchor.rect.x: Math.round(root.x + root.width - width)
-    anchor.rect.y: Math.round(root.y + root.height + AppStyle.mediaMenuOffsetY)
-    implicitWidth: AppStyle.mediaMenuWidth
-    visible: root.menuVisible
-    color: "transparent"
-
-    Rectangle {
-      anchors.fill: parent
-      color: AppStyle.mediaMenuBackgroundColor
-      radius: AppStyle.mediaMenuRadius
-    }
-
-    implicitHeight: menuColumn.implicitHeight + AppStyle.mediaMenuSpacing * 2
-
-    Column {
-      id: menuColumn
-      anchors.fill: parent
-      anchors.margins: AppStyle.mediaMenuSpacing
-      spacing: AppStyle.mediaMenuSpacing
-
-      Rectangle {
-        width: parent.width
-        height: metaColumn.implicitHeight + AppStyle.mediaMenuItemVerticalPadding * 2
-        radius: AppStyle.radiusSm
-        color: AppStyle.mediaMenuMetaBackgroundColor
-
-        Column {
-          id: metaColumn
-          anchors.left: parent.left
-          anchors.right: parent.right
-          anchors.verticalCenter: parent.verticalCenter
-          anchors.margins: AppStyle.mediaMenuItemHorizontalPadding
-          spacing: AppStyle.spacingXs
-
-          Text {
-            text: root.mediaTitle.length > 0 ? root.mediaTitle : root.mediaText
-            font.pixelSize: AppStyle.fontSizeSm
-            color: AppStyle.mediaMenuTextColor
-            elide: Text.ElideRight
-            maximumLineCount: 1
-          }
-
-          Text {
-            text: root.mediaArtist.length > 0 ? root.mediaArtist : root.mediaPlayer
-            font.pixelSize: AppStyle.fontSizeSm - 1
-            color: AppStyle.mediaMenuSubtleTextColor
-            elide: Text.ElideRight
-            maximumLineCount: 1
-          }
+    readonly property MprisPlayer player: {
+        const players = Mpris.players.values;
+        for (const player of players) {
+            if (player.isPlaying)
+                return player;
         }
-      }
+        return players.length > 0 ? players[0] : null;
+    }
 
-      Row {
-        anchors.horizontalCenter: parent.horizontalCenter
-        spacing: AppStyle.mediaControlButtonSpacing
+    visible: player !== null
+    interactive: false
+    horizontalPadding: 6
+    spacing: 4
 
-        MediaControlButton {
-          icon: AppStyle.mediaPreviousIcon
-          onClicked: root.runMediaCommand(["playerctl", "previous"], false)
+    component MediaButton: Rectangle {
+        id: button
+
+        required property string icon
+        signal clicked
+
+        implicitWidth: Theme.controlSize
+        implicitHeight: Theme.controlSize
+        radius: Theme.controlRadius
+        opacity: enabled ? 1 : 0.35
+        color: enabled && buttonMouse.containsMouse ? Theme.surface1 : "transparent"
+
+        Behavior on color {
+            ColorAnimation {
+                duration: Theme.animationDuration
+            }
         }
 
-        MediaControlButton {
-          icon: root.mediaStatus === "Playing" ? AppStyle.mediaPauseIcon : AppStyle.mediaPlayIcon
-          onClicked: root.runMediaCommand(["playerctl", "play-pause"], false)
+        BarText {
+            anchors.centerIn: parent
+            text: button.icon
+            color: Theme.text
+            font.pixelSize: Theme.fontSize
         }
 
-        MediaControlButton {
-          icon: AppStyle.mediaStopIcon
-          onClicked: root.runMediaCommand(["playerctl", "stop"])
+        MouseArea {
+            id: buttonMouse
+
+            anchors.fill: parent
+            enabled: button.enabled
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: button.clicked()
         }
+    }
 
-        MediaControlButton {
-          icon: AppStyle.mediaNextIcon
-          onClicked: root.runMediaCommand(["playerctl", "next"], false)
+    MediaButton {
+        icon: "󰒮"
+        enabled: root.player !== null && root.player.canGoPrevious
+        onClicked: root.player.previous()
+    }
+
+    MediaButton {
+        icon: root.player !== null && root.player.isPlaying ? "󰏤" : "󰐊"
+        enabled: root.player !== null && root.player.canTogglePlaying
+        onClicked: root.player.togglePlaying()
+    }
+
+    BarText {
+        text: "󰎈"
+        color: root.player !== null && root.player.isPlaying ? Theme.mauve : Theme.overlay1
+        font.pixelSize: Theme.fontSize + 1
+    }
+
+    BarText {
+        Layout.preferredWidth: Math.min(implicitWidth, Theme.mediaTextWidth)
+        elide: Text.ElideRight
+        maximumLineCount: 1
+        text: {
+            if (root.player === null)
+                return "";
+
+            const title = root.player.trackTitle || root.player.identity;
+            return root.player.trackArtist ? root.player.trackArtist + " • " + title : title;
         }
-      }
-    }
-  }
-
-  component MediaControlButton: Rectangle {
-    required property string icon
-    signal clicked
-
-    width: AppStyle.mediaControlButtonSize
-    height: AppStyle.mediaControlButtonSize
-    radius: AppStyle.radiusSm
-    color: controlMouse.containsMouse ? AppStyle.mediaControlButtonHoverColor : AppStyle.mediaControlButtonColor
-
-    Text {
-      anchors.centerIn: parent
-      text: parent.icon
-      font.pixelSize: AppStyle.mediaControlIconPixelSize
-      color: AppStyle.mediaControlIconColor
     }
 
-    MouseArea {
-      id: controlMouse
-      anchors.fill: parent
-      hoverEnabled: true
-      cursorShape: Qt.PointingHandCursor
-      onClicked: parent.clicked()
+    MediaButton {
+        icon: "󰒭"
+        enabled: root.player !== null && root.player.canGoNext
+        onClicked: root.player.next()
     }
-  }
-
-  Process {
-    id: mediaProc
-    command: ["sh", AppStyle.scriptsDir + "media-status.sh"]
-    running: true
-
-    stdout: StdioCollector {
-      onStreamFinished: root.parseMetadata(this.text)
-    }
-  }
-
-  Process {
-    id: mediaCommand
-    running: false
-  }
-
-  Timer {
-    interval: AppStyle.mediaPollIntervalMs
-    running: true
-    repeat: true
-    onTriggered: {
-      if (!mediaProc.running) {
-        mediaProc.running = true
-      }
-    }
-  }
 }
