@@ -32,6 +32,8 @@ Singleton {
     // Catppuccin Macchiato
     readonly property color mauve: "#c6a0f6"
     readonly property color red: "#ed8796"
+    readonly property color peach: "#f5a97f"
+    readonly property color green: "#a6da95"
     readonly property color yellow: "#eed49f"
     readonly property color teal: "#8bd5ca"
     readonly property color blue: "#8aadf4"

@@ -76,6 +76,10 @@ PanelWindow {
                 Layout.alignment: Qt.AlignVCenter
             }
 
+            Battery {
+                Layout.alignment: Qt.AlignVCenter
+            }
+
             NotificationButton {
                 Layout.alignment: Qt.AlignVCenter
             }
