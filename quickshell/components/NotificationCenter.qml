@@ -8,14 +8,15 @@ import "../services"
 PanelWindow {
     id: popup
 
-    required property var barWindow
+    property ShellScreen targetScreen: null
     property var collapsedApps: []
 
-    screen: barWindow !== null ? barWindow.screen : null
+    screen: targetScreen
     exclusionMode: ExclusionMode.Ignore
     aboveWindows: true
-    focusable: true
-    color: "transparent"
+    focusable: false
+    color: "#00000000"
+    surfaceFormat.opaque: false
 
     anchors {
         top: true
@@ -68,9 +69,7 @@ PanelWindow {
 
     MouseArea {
         anchors.fill: parent
-        focus: popup.visible
         onClicked: NotificationState.closeCenter()
-        Keys.onEscapePressed: NotificationState.closeCenter()
     }
 
     Connections {
@@ -87,7 +86,7 @@ PanelWindow {
         anchors.topMargin: Theme.barHeight + Theme.barMargin + 10
         anchors.rightMargin: 12
         width: 420
-        height: Math.max(200, Math.min(640, parent.height - (Theme.barHeight + Theme.barMargin + 22)))
+        height: Math.min(640, parent.height - (Theme.barHeight + Theme.barMargin + 22))
         color: Theme.bar
         radius: 16
         border.width: 1

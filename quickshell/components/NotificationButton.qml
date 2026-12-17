@@ -10,7 +10,7 @@ Module {
     spacing: 5
 
     property NotificationCenter center: NotificationCenter {
-        barWindow: QsWindow.window
+        targetScreen: QsWindow.window !== null ? QsWindow.window.screen : null
         visible: NotificationState.open && NotificationState.anchorItem === root
     }
 
