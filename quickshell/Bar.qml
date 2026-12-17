@@ -28,22 +28,6 @@ PanelWindow {
         right: 0
     }
 
-    MouseArea {
-        anchors.top: parent.top
-        anchors.left: parent.left
-        width: Math.max(220, workspaceSwitcher.width + Theme.barMargin * 2)
-        height: parent.height
-        acceptedButtons: Qt.NoButton
-
-        onWheel: function (wheel) {
-            const delta = wheel.angleDelta.y !== 0 ? wheel.angleDelta.y : wheel.pixelDelta.y;
-            if (delta !== 0) {
-                workspaceSwitcher.cycle(delta > 0 ? 1 : -1);
-                wheel.accepted = true;
-            }
-        }
-    }
-
     Rectangle {
         anchors.top: parent.top
         anchors.left: parent.left
@@ -53,6 +37,22 @@ PanelWindow {
         anchors.rightMargin: Theme.barMargin
         height: Theme.barHeight
         color: "transparent"
+
+        MouseArea {
+            x: -Theme.barMargin
+            y: -Theme.barMargin
+            width: Math.max(220, workspaceSwitcher.width + Theme.barMargin * 2)
+            height: parent.height + Theme.barMargin
+            acceptedButtons: Qt.NoButton
+
+            onWheel: function (wheel) {
+                const delta = wheel.angleDelta.y !== 0 ? wheel.angleDelta.y : wheel.pixelDelta.y;
+                if (delta !== 0) {
+                    workspaceSwitcher.cycle(delta > 0 ? 1 : -1);
+                    wheel.accepted = true;
+                }
+            }
+        }
 
         RowLayout {
             anchors.fill: parent
