@@ -8,7 +8,6 @@ QtObject {
 
     readonly property int barHeight: 48
     readonly property int barMargin: 8
-    readonly property int barRadius: 16
     readonly property int moduleHeight: 36
     readonly property int moduleRadius: 12
     readonly property int controlSize: 28
@@ -35,7 +34,6 @@ QtObject {
     readonly property color crust: "#181926"
 
     readonly property color bar: "#ed181926"
-    readonly property color barBorder: "#40494d64"
-    readonly property color module: "#b3363a4f"
+    readonly property color module: "#f224273a"
     readonly property color moduleBorder: "#30494d64"
 }

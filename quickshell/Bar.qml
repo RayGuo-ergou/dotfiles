@@ -13,7 +13,7 @@ PanelWindow {
 
     screen: targetScreen
     color: "transparent"
-    implicitHeight: Theme.barHeight
+    implicitHeight: Theme.barHeight + Theme.barMargin
     exclusiveZone: Theme.barHeight + Theme.barMargin
 
     anchors {
@@ -23,17 +23,36 @@ PanelWindow {
     }
 
     margins {
-        top: Theme.barMargin
-        left: Theme.barMargin
-        right: Theme.barMargin
+        top: 0
+        left: 0
+        right: 0
+    }
+
+    MouseArea {
+        anchors.top: parent.top
+        anchors.left: parent.left
+        width: Math.max(220, workspaceSwitcher.width + Theme.barMargin * 2)
+        height: parent.height
+        acceptedButtons: Qt.NoButton
+
+        onWheel: function (wheel) {
+            const delta = wheel.angleDelta.y !== 0 ? wheel.angleDelta.y : wheel.pixelDelta.y;
+            if (delta !== 0) {
+                workspaceSwitcher.cycle(delta > 0 ? 1 : -1);
+                wheel.accepted = true;
+            }
+        }
     }
 
     Rectangle {
-        anchors.fill: parent
-        color: Theme.bar
-        radius: Theme.barRadius
-        border.width: 1
-        border.color: Theme.barBorder
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.topMargin: Theme.barMargin
+        anchors.leftMargin: Theme.barMargin
+        anchors.rightMargin: Theme.barMargin
+        height: Theme.barHeight
+        color: "transparent"
 
         RowLayout {
             anchors.fill: parent
@@ -41,6 +60,8 @@ PanelWindow {
             spacing: 8
 
             Workspaces {
+                id: workspaceSwitcher
+
                 monitor: root.monitor
                 Layout.alignment: Qt.AlignVCenter
             }
