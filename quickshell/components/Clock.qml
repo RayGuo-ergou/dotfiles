@@ -11,7 +11,8 @@ Module {
     spacing: 8
 
     property CalendarPopup calendar: CalendarPopup {
-        targetScreen: QsWindow.window !== null ? QsWindow.window.screen : null
+        anchorItem: root
+        barWindow: QsWindow.window
         currentTime: clock.date
         visible: root.calendarOpen
         onCloseRequested: root.calendarOpen = false

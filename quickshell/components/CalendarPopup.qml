@@ -2,12 +2,14 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Hyprland
 import "../config"
 
-PanelWindow {
+PopupWindow {
     id: root
 
-    property ShellScreen targetScreen: null
+    required property Item anchorItem
+    required property var barWindow
     property var currentTime: new Date()
     property var selectedDate: new Date()
     property int displayedYear: currentTime.getFullYear()
@@ -17,21 +19,17 @@ PanelWindow {
 
     signal closeRequested
 
-    screen: targetScreen
-    exclusionMode: ExclusionMode.Ignore
-    aboveWindows: true
-    focusable: false
-    color: "#00000000"
-    surfaceFormat.opaque: false
-
-    anchors {
-        top: true
-        bottom: true
-        left: true
-        right: true
-    }
+    anchor.item: anchorItem
+    anchor.edges: Edges.Bottom | Edges.Left
+    anchor.gravity: Edges.Bottom | Edges.Right
+    anchor.rect.x: Math.round((anchorItem.width - width) / 2)
+    anchor.margins.bottom: 10
+    implicitWidth: yearView ? 1400 : 380
+    implicitHeight: calendarContent.implicitHeight + 32
+    color: "transparent"
 
     onVisibleChanged: {
+        grab.active = visible;
         if (visible) {
             yearView = false;
             goToday();
@@ -43,6 +41,9 @@ PanelWindow {
             displayedYear = currentTime.getFullYear();
             displayedMonth = currentTime.getMonth();
         }
+        Qt.callLater(function () {
+            anchor.updateAnchor();
+        });
     }
 
     function sameDay(a, b) {
@@ -129,26 +130,26 @@ PanelWindow {
         }
     }
 
-    MouseArea {
+    HyprlandFocusGrab {
+        id: grab
+
+        windows: [root, root.barWindow]
+        onCleared: root.closeRequested()
+    }
+
+    Item {
         anchors.fill: parent
-        onClicked: root.closeRequested()
+        focus: true
+        Keys.onEscapePressed: root.closeRequested()
     }
 
     Rectangle {
-        anchors.top: parent.top
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.topMargin: Theme.barHeight + Theme.barMargin + 10
-        width: Math.min(root.yearView ? 1400 : 380, parent.width - 24)
-        height: Math.min(calendarContent.implicitHeight + 32, parent.height - (Theme.barHeight + Theme.barMargin + 22))
+        anchors.fill: parent
         color: Theme.bar
         radius: 16
         border.width: 1
         border.color: Theme.surface1
         clip: true
-
-        MouseArea {
-            anchors.fill: parent
-        }
 
         ColumnLayout {
             id: calendarContent

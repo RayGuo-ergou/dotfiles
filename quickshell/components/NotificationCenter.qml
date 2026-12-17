@@ -2,28 +2,36 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Hyprland
 import "../config"
 import "../services"
 
 PanelWindow {
     id: popup
 
-    property ShellScreen targetScreen: null
+    required property var barWindow
     property var collapsedApps: []
 
-    screen: targetScreen
+    screen: barWindow !== null ? barWindow.screen : null
     exclusionMode: ExclusionMode.Ignore
     aboveWindows: true
-    focusable: false
-    color: "#00000000"
+    focusable: true
+    color: "transparent"
     surfaceFormat.opaque: false
+    implicitWidth: 420
+    implicitHeight: Math.max(200, Math.min(640, (screen !== null ? screen.height : 800) - (Theme.barHeight + Theme.barMargin + 22)))
 
     anchors {
         top: true
-        bottom: true
-        left: true
         right: true
     }
+
+    margins {
+        top: Theme.barHeight + Theme.barMargin + 10
+        right: 12
+    }
+
+    onVisibleChanged: grab.active = visible
 
     function toggleGroup(appName) {
         collapsedApps = collapsedApps.includes(appName) ? collapsedApps.filter(item => item !== appName) : collapsedApps.concat([appName]);
@@ -67,9 +75,17 @@ PanelWindow {
         }
     }
 
-    MouseArea {
+    HyprlandFocusGrab {
+        id: grab
+
+        windows: [popup, popup.barWindow]
+        onCleared: NotificationState.closeCenter()
+    }
+
+    Item {
         anchors.fill: parent
-        onClicked: NotificationState.closeCenter()
+        focus: true
+        Keys.onEscapePressed: NotificationState.closeCenter()
     }
 
     Connections {
@@ -81,21 +97,12 @@ PanelWindow {
     }
 
     Rectangle {
-        anchors.top: parent.top
-        anchors.right: parent.right
-        anchors.topMargin: Theme.barHeight + Theme.barMargin + 10
-        anchors.rightMargin: 12
-        width: 420
-        height: Math.min(640, parent.height - (Theme.barHeight + Theme.barMargin + 22))
+        anchors.fill: parent
         color: Theme.bar
         radius: 16
         border.width: 1
         border.color: Theme.surface1
         clip: true
-
-        MouseArea {
-            anchors.fill: parent
-        }
 
         ColumnLayout {
             anchors.fill: parent
