@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Effects
 import Quickshell
 import Quickshell.Services.SystemTray
 import Quickshell.Widgets
@@ -24,6 +25,10 @@ Module {
 
             required property SystemTrayItem modelData
             readonly property bool needsAttention: modelData.status === Status.NeedsAttention
+            // Themed "-symbolic" icons (e.g. fcitx5's input-keyboard-symbolic) are
+            // single-colour glyphs drawn dark for light panels; GTK recolours them at
+            // runtime, Qt doesn't. Tint them to the bar's text colour.
+            readonly property bool symbolic: modelData.icon.startsWith("image://icon/") && modelData.icon.includes("-symbolic")
 
             implicitWidth: Theme.controlSize
             implicitHeight: Theme.controlSize
@@ -43,6 +48,13 @@ Module {
                 source: trayItem.modelData.icon
                 asynchronous: true
                 mipmap: true
+
+                layer.enabled: trayItem.symbolic
+                layer.effect: MultiEffect {
+                    brightness: 1.0
+                    colorization: 1.0
+                    colorizationColor: Theme.text
+                }
             }
 
             // attention dot (e.g. unread messages)
