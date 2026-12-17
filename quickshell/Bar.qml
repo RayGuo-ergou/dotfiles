@@ -72,6 +72,10 @@ PanelWindow {
                 Layout.alignment: Qt.AlignVCenter
             }
 
+            ScreenShare {
+                Layout.alignment: Qt.AlignVCenter
+            }
+
             Volume {
                 Layout.alignment: Qt.AlignVCenter
             }
