@@ -2,8 +2,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
-import "../config"
-import "../services"
+import qs.config
+import qs.services
 
 PanelWindow {
     id: popup

@@ -1,8 +1,8 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import "../config"
-import "../services"
+import qs.config
+import qs.services
 
 Column {
     id: root

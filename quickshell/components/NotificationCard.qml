@@ -2,8 +2,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Quickshell.Widgets
-import "../config"
-import "../services"
+import qs.config
+import qs.services
 
 Rectangle {
     id: root

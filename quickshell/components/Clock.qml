@@ -1,6 +1,6 @@
 import QtQuick
 import Quickshell
-import "../config"
+import qs.config
 
 Module {
     id: root

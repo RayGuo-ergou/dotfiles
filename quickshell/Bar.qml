@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Hyprland
-import "components"
-import "config"
+import qs.components
+import qs.config
 
 PanelWindow {
     id: root
@@ -22,13 +22,7 @@ PanelWindow {
         right: true
     }
 
-    margins {
-        top: 0
-        left: 0
-        right: 0
-    }
-
-    Rectangle {
+    Item {
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
@@ -36,7 +30,6 @@ PanelWindow {
         anchors.leftMargin: Theme.barMargin
         anchors.rightMargin: Theme.barMargin
         height: Theme.barHeight
-        color: "transparent"
 
         MouseArea {
             x: -Theme.barMargin

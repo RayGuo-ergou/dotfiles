@@ -3,7 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Services.Notifications
 
-QtObject {
+Singleton {
     id: root
 
     property bool open: false
@@ -15,7 +15,9 @@ QtObject {
     readonly property int count: history.length
     readonly property var groups: buildGroups(history)
 
-    property NotificationServer server: NotificationServer {
+    NotificationServer {
+        id: server
+
         actionsSupported: true
         bodySupported: true
         bodyMarkupSupported: false

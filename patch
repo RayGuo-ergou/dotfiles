@@ -1,0 +1,1444 @@
+From e6a725ee72e0f1051526343f427e069ee7d8e7b2 Mon Sep 17 00:00:00 2001
+From: x <x@x>
+Date: Thu, 17 Dec 2026 14:37:48 +1100
+Subject: [PATCH] refactor(quickshell): BarPopup base, TextButton, qs.*
+ imports, Singleton
+
+---
+ quickshell/Bar.qml                           |  13 +-
+ quickshell/components/BarPopup.qml           | 105 +++++
+ quickshell/components/BarText.qml            |   2 +-
+ quickshell/components/CalendarPopup.qml      | 448 +++++++------------
+ quickshell/components/Clock.qml              |   2 +-
+ quickshell/components/Media.qml              |   2 +-
+ quickshell/components/Module.qml             |   2 +-
+ quickshell/components/NotificationButton.qml |   4 +-
+ quickshell/components/NotificationCard.qml   |   4 +-
+ quickshell/components/NotificationCenter.qml | 392 ++++++----------
+ quickshell/components/NotificationGroup.qml  |   4 +-
+ quickshell/components/NotificationToasts.qml |   4 +-
+ quickshell/components/TextButton.qml         |  44 ++
+ quickshell/components/Tray.qml               |   2 +-
+ quickshell/components/Volume.qml             |   2 +-
+ quickshell/components/Workspaces.qml         |   2 +-
+ quickshell/config/Theme.qml                  |  14 +-
+ quickshell/config/qmldir                     |   1 -
+ quickshell/services/NotificationState.qml    |   6 +-
+ quickshell/services/qmldir                   |   1 -
+ 20 files changed, 505 insertions(+), 549 deletions(-)
+ create mode 100644 quickshell/components/BarPopup.qml
+ create mode 100644 quickshell/components/TextButton.qml
+ delete mode 100644 quickshell/config/qmldir
+ delete mode 100644 quickshell/services/qmldir
+
+diff --git a/quickshell/Bar.qml b/quickshell/Bar.qml
+index 1bdaacd..2639368 100644
+--- a/quickshell/Bar.qml
++++ b/quickshell/Bar.qml
+@@ -2,8 +2,8 @@ import QtQuick
+ import QtQuick.Layouts
+ import Quickshell
+ import Quickshell.Hyprland
+-import "components"
+-import "config"
++import qs.components
++import qs.config
+ 
+ PanelWindow {
+     id: root
+@@ -22,13 +22,7 @@ PanelWindow {
+         right: true
+     }
+ 
+-    margins {
+-        top: 0
+-        left: 0
+-        right: 0
+-    }
+-
+-    Rectangle {
++    Item {
+         anchors.top: parent.top
+         anchors.left: parent.left
+         anchors.right: parent.right
+@@ -36,7 +30,6 @@ PanelWindow {
+         anchors.leftMargin: Theme.barMargin
+         anchors.rightMargin: Theme.barMargin
+         height: Theme.barHeight
+-        color: "transparent"
+ 
+         MouseArea {
+             x: -Theme.barMargin
+diff --git a/quickshell/components/BarPopup.qml b/quickshell/components/BarPopup.qml
+new file mode 100644
+index 0000000..d73de7d
+--- /dev/null
++++ b/quickshell/components/BarPopup.qml
+@@ -0,0 +1,105 @@
++import QtQuick
++import QtQuick.Layouts
++import Quickshell
++import Quickshell.Hyprland
++import qs.config
++
++// Base for flyouts that drop down from the bar.
++//
++// Handles the layer-shell setup, click-outside / Escape dismissal through a
++// Hyprland focus grab, the card background and the title row with a close
++// button. Content goes in as children; extra header buttons go in
++// `headerActions`. Anchored to the top (horizontally centred) by default;
++// set `anchors.right: true` and `margins.right` to pin it to the right.
++PanelWindow {
++    id: root
++
++    required property QsWindow barWindow
++    property string title: ""
++    property alias headerActions: actionsRow.data
++    default property alias content: body.data
++
++    // Emitted on click outside, Escape or the close button. The owner hides the popup.
++    signal closeRequested
++
++    screen: barWindow !== null ? barWindow.screen : null
++    exclusionMode: ExclusionMode.Ignore
++    aboveWindows: true
++    focusable: true
++    color: "transparent"
++    surfaceFormat.opaque: false
++    implicitHeight: layout.implicitHeight + Theme.popupPadding * 2
++
++    anchors.top: true
++    margins.top: Theme.popupTop
++
++    onVisibleChanged: grab.active = visible
++
++    HyprlandFocusGrab {
++        id: grab
++
++        // The bar is included so its buttons can toggle the popup closed.
++        windows: [root, root.barWindow]
++        onCleared: root.closeRequested()
++    }
++
++    Item {
++        anchors.fill: parent
++        focus: true
++        Keys.onEscapePressed: root.closeRequested()
++    }
++
++    Rectangle {
++        anchors.fill: parent
++        color: Theme.bar
++        radius: Theme.popupRadius
++        border.width: 1
++        border.color: Theme.surface1
++        clip: true
++
++        ColumnLayout {
++            id: layout
++
++            anchors.fill: parent
++            anchors.margins: Theme.popupPadding
++            spacing: Theme.popupSpacing
++
++            RowLayout {
++                Layout.fillWidth: true
++                spacing: 8
++
++                BarText {
++                    text: root.title
++                    color: Theme.text
++                    font.pixelSize: Theme.popupTitleSize
++                    font.weight: Font.Bold
++                }
++
++                Item {
++                    Layout.fillWidth: true
++                }
++
++                RowLayout {
++                    id: actionsRow
++
++                    spacing: 8
++                }
++
++                TextButton {
++                    Layout.preferredWidth: Theme.buttonHeight
++                    text: "×"
++                    textSize: 22
++                    onClicked: root.closeRequested()
++                }
++            }
++
++            ColumnLayout {
++                id: body
++
++                Layout.fillWidth: true
++                Layout.fillHeight: true
++                spacing: Theme.popupSpacing
++            }
++        }
++    }
++}
+diff --git a/quickshell/components/BarText.qml b/quickshell/components/BarText.qml
+index 33bdbb3..29a6405 100644
+--- a/quickshell/components/BarText.qml
++++ b/quickshell/components/BarText.qml
+@@ -1,5 +1,5 @@
+ import QtQuick
+-import "../config"
++import qs.config
+ 
+ Text {
+     color: Theme.text
+diff --git a/quickshell/components/CalendarPopup.qml b/quickshell/components/CalendarPopup.qml
+index f0a26e6..a3de0d0 100644
+--- a/quickshell/components/CalendarPopup.qml
++++ b/quickshell/components/CalendarPopup.qml
+@@ -2,13 +2,11 @@ pragma ComponentBehavior: Bound
+ import QtQuick
+ import QtQuick.Layouts
+ import Quickshell
+-import Quickshell.Hyprland
+-import "../config"
++import qs.config
+ 
+-PanelWindow {
++BarPopup {
+     id: root
+ 
+-    required property var barWindow
+     property var currentTime: new Date()
+     property var selectedDate: new Date()
+     property int displayedYear: currentTime.getFullYear()
+@@ -16,27 +14,10 @@ PanelWindow {
+     property bool yearView: false
+     readonly property var cells: monthCells(displayedYear, displayedMonth, false)
+ 
+-    signal closeRequested
+-
+-    screen: barWindow !== null ? barWindow.screen : null
+-    exclusionMode: ExclusionMode.Ignore
+-    aboveWindows: true
+-    focusable: true
+-    color: "transparent"
+-    surfaceFormat.opaque: false
+-    implicitWidth: yearView ? Math.min(1400, (screen !== null ? screen.width : 1400) - 24) : 380
+-    implicitHeight: calendarContent.implicitHeight + 32
+-
+-    anchors {
+-        top: true
+-    }
+-
+-    margins {
+-        top: Theme.barHeight + Theme.barMargin + 10
+-    }
++    title: "Calendar"
++    implicitWidth: yearView ? Math.min(1400, (screen !== null ? screen.width : 1400) - Theme.popupEdgeMargin * 2) : 380
+ 
+     onVisibleChanged: {
+-        grab.active = visible;
+         if (visible) {
+             yearView = false;
+             goToday();
+@@ -101,314 +82,233 @@ PanelWindow {
+         yearView = false;
+     }
+ 
+-    component CalendarButton: Rectangle {
+-        id: button
+-
+-        required property string text
+-        property int textSize: Theme.fontSizeSmall
+-        signal clicked
++    headerActions: TextButton {
++        padding: 16
++        text: root.yearView ? "Month" : "Year"
++        onClicked: root.yearView = !root.yearView
++    }
+ 
+-        implicitWidth: label.implicitWidth + 16
+-        implicitHeight: 32
+-        color: mouse.containsMouse ? Theme.surface1 : Theme.surface0
+-        radius: 9
+-        border.width: 1
+-        border.color: Theme.moduleBorder
++    RowLayout {
++        Layout.fillWidth: true
++        spacing: 8
++
++        TextButton {
++            padding: 16
++            visible: !root.yearView
++            Layout.preferredWidth: 34
++            text: "‹"
++            textSize: 20
++            onClicked: root.previousMonth()
++        }
+ 
+         BarText {
+-            id: label
+-
+-            anchors.centerIn: parent
+-            text: button.text
+-            color: Theme.text
+-            font.pixelSize: button.textSize
++            Layout.fillWidth: true
++            horizontalAlignment: Text.AlignHCenter
++            text: root.yearView ? root.currentTime.getFullYear().toString() : Qt.formatDateTime(new Date(root.displayedYear, root.displayedMonth, 1), "MMMM yyyy")
++            color: Theme.lavender
++            font.pixelSize: 16
++            font.weight: Font.DemiBold
+         }
+ 
+-        MouseArea {
+-            id: mouse
+-
+-            anchors.fill: parent
+-            hoverEnabled: true
+-            cursorShape: Qt.PointingHandCursor
+-            onClicked: button.clicked()
++        TextButton {
++            padding: 16
++            text: "Today"
++            onClicked: root.goToday()
+         }
+-    }
+-
+-    HyprlandFocusGrab {
+-        id: grab
+-
+-        windows: [root, root.barWindow]
+-        onCleared: root.closeRequested()
+-    }
+ 
+-    Item {
+-        anchors.fill: parent
+-        focus: true
+-        Keys.onEscapePressed: root.closeRequested()
++        TextButton {
++            padding: 16
++            visible: !root.yearView
++            Layout.preferredWidth: 34
++            text: "›"
++            textSize: 20
++            onClicked: root.nextMonth()
++        }
+     }
+ 
+-    Rectangle {
+-        anchors.fill: parent
+-        color: Theme.bar
+-        radius: 16
+-        border.width: 1
+-        border.color: Theme.surface1
+-        clip: true
++    GridLayout {
++        visible: !root.yearView
++        Layout.fillWidth: true
++        columns: 7
++        rowSpacing: 4
++        columnSpacing: 4
+ 
+-        ColumnLayout {
+-            id: calendarContent
++        Repeater {
++            model: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+ 
+-            anchors.fill: parent
+-            anchors.margins: 16
+-            spacing: 12
++            delegate: BarText {
++                required property string modelData
++                required property int index
+ 
+-            RowLayout {
+                 Layout.fillWidth: true
++                horizontalAlignment: Text.AlignHCenter
++                text: modelData
++                color: index > 4 ? Theme.red : Theme.overlay1
++                font.pixelSize: Theme.fontSizeSmall
++                font.weight: Font.DemiBold
++            }
++        }
++    }
+ 
+-                BarText {
+-                    text: "Calendar"
+-                    color: Theme.text
+-                    font.pixelSize: 20
+-                    font.weight: Font.Bold
+-                }
++    GridLayout {
++        visible: !root.yearView
++        Layout.fillWidth: true
++        columns: 7
++        rowSpacing: 6
++        columnSpacing: 4
+ 
+-                Item {
+-                    Layout.fillWidth: true
+-                }
++        Repeater {
++            model: root.cells
+ 
+-                CalendarButton {
+-                    text: root.yearView ? "Month" : "Year"
+-                    onClicked: root.yearView = !root.yearView
+-                }
++            delegate: Rectangle {
++                id: dayCell
+ 
+-                CalendarButton {
+-                    Layout.preferredWidth: 32
+-                    text: "×"
+-                    textSize: 22
+-                    onClicked: root.closeRequested()
+-                }
+-            }
++                required property var modelData
++                required property int index
++                readonly property bool valid: modelData.day > 0
++                readonly property bool today: valid && root.sameDay(modelData.date, root.currentTime)
++                readonly property bool selected: valid && root.sameDay(modelData.date, root.selectedDate)
+ 
+-            RowLayout {
+                 Layout.fillWidth: true
+-                spacing: 8
+-
+-                CalendarButton {
+-                    visible: !root.yearView
+-                    Layout.preferredWidth: 34
+-                    text: "‹"
+-                    textSize: 20
+-                    onClicked: root.previousMonth()
++                Layout.preferredHeight: 36
++                opacity: valid ? 1 : 0
++                color: selected ? Theme.blue : dayMouse.containsMouse ? Theme.surface1 : today ? Theme.surface0 : "transparent"
++                radius: 9
++                border.width: today && !selected ? 1 : 0
++                border.color: Theme.blue
++
++                Behavior on color {
++                    ColorAnimation {
++                        duration: Theme.animationDuration
++                    }
+                 }
+ 
+                 BarText {
+-                    Layout.fillWidth: true
+-                    horizontalAlignment: Text.AlignHCenter
+-                    text: root.yearView ? root.currentTime.getFullYear().toString() : Qt.formatDateTime(new Date(root.displayedYear, root.displayedMonth, 1), "MMMM yyyy")
+-                    color: Theme.lavender
+-                    font.pixelSize: 16
+-                    font.weight: Font.DemiBold
++                    anchors.centerIn: parent
++                    text: dayCell.valid ? dayCell.modelData.day : ""
++                    color: dayCell.selected ? Theme.crust : dayCell.today ? Theme.blue : dayCell.index % 7 > 4 ? Theme.red : Theme.text
++                    font.pixelSize: Theme.fontSizeSmall
++                    font.weight: dayCell.today || dayCell.selected ? Font.Bold : Font.Medium
+                 }
+ 
+-                CalendarButton {
+-                    text: "Today"
+-                    onClicked: root.goToday()
+-                }
++                MouseArea {
++                    id: dayMouse
+ 
+-                CalendarButton {
+-                    visible: !root.yearView
+-                    Layout.preferredWidth: 34
+-                    text: "›"
+-                    textSize: 20
+-                    onClicked: root.nextMonth()
++                    anchors.fill: parent
++                    enabled: dayCell.valid
++                    hoverEnabled: true
++                    cursorShape: Qt.PointingHandCursor
++                    onClicked: root.selectedDate = dayCell.modelData.date
+                 }
+             }
++        }
++    }
+ 
+-            GridLayout {
+-                visible: !root.yearView
+-                Layout.fillWidth: true
+-                columns: 7
+-                rowSpacing: 4
+-                columnSpacing: 4
++    GridLayout {
++        visible: root.yearView
++        Layout.fillWidth: true
++        columns: 6
++        rowSpacing: 10
++        columnSpacing: 10
+ 
+-                Repeater {
+-                    model: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
++        Repeater {
++            model: root.yearView ? 12 : 0
+ 
+-                    delegate: BarText {
+-                        required property string modelData
+-                        required property int index
++            delegate: Rectangle {
++                id: monthTile
+ 
+-                        Layout.fillWidth: true
+-                        horizontalAlignment: Text.AlignHCenter
+-                        text: modelData
+-                        color: index > 4 ? Theme.red : Theme.overlay1
+-                        font.pixelSize: Theme.fontSizeSmall
+-                        font.weight: Font.DemiBold
+-                    }
+-                }
+-            }
++                required property int index
++                readonly property int month: index
+ 
+-            GridLayout {
+-                visible: !root.yearView
+                 Layout.fillWidth: true
+-                columns: 7
+-                rowSpacing: 6
+-                columnSpacing: 4
+-
+-                Repeater {
+-                    model: root.cells
+-
+-                    delegate: Rectangle {
+-                        id: dayCell
+-
+-                        required property var modelData
+-                        required property int index
+-                        readonly property bool valid: modelData.day > 0
+-                        readonly property bool today: valid && root.sameDay(modelData.date, root.currentTime)
+-                        readonly property bool selected: valid && root.sameDay(modelData.date, root.selectedDate)
+-
++                Layout.preferredHeight: 180
++                color: Theme.base
++                radius: 10
++                border.width: 1
++                border.color: Theme.moduleBorder
++
++                ColumnLayout {
++                    anchors.fill: parent
++                    anchors.margins: 8
++                    spacing: 4
++
++                    BarText {
+                         Layout.fillWidth: true
+-                        Layout.preferredHeight: 36
+-                        opacity: valid ? 1 : 0
+-                        color: selected ? Theme.blue : dayMouse.containsMouse ? Theme.surface1 : today ? Theme.surface0 : "transparent"
+-                        radius: 9
+-                        border.width: today && !selected ? 1 : 0
+-                        border.color: Theme.blue
+-
+-                        Behavior on color {
+-                            ColorAnimation {
+-                                duration: Theme.animationDuration
+-                            }
+-                        }
+-
+-                        BarText {
+-                            anchors.centerIn: parent
+-                            text: dayCell.valid ? dayCell.modelData.day : ""
+-                            color: dayCell.selected ? Theme.crust : dayCell.today ? Theme.blue : dayCell.index % 7 > 4 ? Theme.red : Theme.text
+-                            font.pixelSize: Theme.fontSizeSmall
+-                            font.weight: dayCell.today || dayCell.selected ? Font.Bold : Font.Medium
+-                        }
++                        horizontalAlignment: Text.AlignHCenter
++                        text: Qt.formatDateTime(new Date(root.currentTime.getFullYear(), monthTile.month, 1), "MMM")
++                        color: Theme.lavender
++                        font.pixelSize: 18
++                        font.weight: Font.Bold
+ 
+                         MouseArea {
+-                            id: dayMouse
+-
+                             anchors.fill: parent
+-                            enabled: dayCell.valid
+-                            hoverEnabled: true
+                             cursorShape: Qt.PointingHandCursor
+-                            onClicked: root.selectedDate = dayCell.modelData.date
++                            onClicked: {
++                                root.displayedYear = root.currentTime.getFullYear();
++                                root.displayedMonth = monthTile.month;
++                                root.yearView = false;
++                            }
+                         }
+                     }
+-                }
+-            }
+ 
+-            GridLayout {
+-                visible: root.yearView
+-                Layout.fillWidth: true
+-                columns: 6
+-                rowSpacing: 10
+-                columnSpacing: 10
+-
+-                Repeater {
+-                    model: root.yearView ? 12 : 0
+-
+-                    delegate: Rectangle {
+-                        id: monthTile
++                    GridLayout {
++                        Layout.fillWidth: true
++                        columns: 7
++                        rowSpacing: 0
++                        columnSpacing: 0
+ 
+-                        required property int index
+-                        readonly property int month: index
++                        Repeater {
++                            model: root.monthCells(root.currentTime.getFullYear(), monthTile.month, true)
+ 
+-                        Layout.fillWidth: true
+-                        Layout.preferredHeight: 180
+-                        color: Theme.base
+-                        radius: 10
+-                        border.width: 1
+-                        border.color: Theme.moduleBorder
++                            delegate: Rectangle {
++                                id: miniDay
+ 
+-                        ColumnLayout {
+-                            anchors.fill: parent
+-                            anchors.margins: 8
+-                            spacing: 4
++                                required property var modelData
++                                required property int index
++                                readonly property bool valid: modelData.day > 0
++                                readonly property bool today: valid && root.sameDay(modelData.date, root.currentTime)
++                                readonly property bool selected: valid && root.sameDay(modelData.date, root.selectedDate)
+ 
+-                            BarText {
+                                 Layout.fillWidth: true
+-                                horizontalAlignment: Text.AlignHCenter
+-                                text: Qt.formatDateTime(new Date(root.currentTime.getFullYear(), monthTile.month, 1), "MMM")
+-                                color: Theme.lavender
+-                                font.pixelSize: 18
+-                                font.weight: Font.Bold
++                                Layout.preferredHeight: 20
++                                opacity: valid ? 1 : 0
++                                color: selected ? Theme.lavender : today ? Theme.blue : "transparent"
++                                radius: 4
++
++                                BarText {
++                                    anchors.centerIn: parent
++                                    text: miniDay.valid ? miniDay.modelData.day : ""
++                                    color: miniDay.selected || miniDay.today ? Theme.crust : miniDay.index % 7 > 4 ? Theme.red : Theme.subtext1
++                                    font.pixelSize: 14
++                                    font.weight: miniDay.today || miniDay.selected ? Font.Bold : Font.Medium
++                                }
+ 
+                                 MouseArea {
+                                     anchors.fill: parent
++                                    enabled: miniDay.valid
+                                     cursorShape: Qt.PointingHandCursor
+-                                    onClicked: {
+-                                        root.displayedYear = root.currentTime.getFullYear();
+-                                        root.displayedMonth = monthTile.month;
+-                                        root.yearView = false;
+-                                    }
+-                                }
+-                            }
+-
+-                            GridLayout {
+-                                Layout.fillWidth: true
+-                                columns: 7
+-                                rowSpacing: 0
+-                                columnSpacing: 0
+-
+-                                Repeater {
+-                                    model: root.monthCells(root.currentTime.getFullYear(), monthTile.month, true)
+-
+-                                    delegate: Rectangle {
+-                                        id: miniDay
+-
+-                                        required property var modelData
+-                                        required property int index
+-                                        readonly property bool valid: modelData.day > 0
+-                                        readonly property bool today: valid && root.sameDay(modelData.date, root.currentTime)
+-                                        readonly property bool selected: valid && root.sameDay(modelData.date, root.selectedDate)
+-
+-                                        Layout.fillWidth: true
+-                                        Layout.preferredHeight: 20
+-                                        opacity: valid ? 1 : 0
+-                                        color: selected ? Theme.lavender : today ? Theme.blue : "transparent"
+-                                        radius: 4
+-
+-                                        BarText {
+-                                            anchors.centerIn: parent
+-                                            text: miniDay.valid ? miniDay.modelData.day : ""
+-                                            color: miniDay.selected || miniDay.today ? Theme.crust : miniDay.index % 7 > 4 ? Theme.red : Theme.subtext1
+-                                            font.pixelSize: 14
+-                                            font.weight: miniDay.today || miniDay.selected ? Font.Bold : Font.Medium
+-                                        }
+-
+-                                        MouseArea {
+-                                            anchors.fill: parent
+-                                            enabled: miniDay.valid
+-                                            cursorShape: Qt.PointingHandCursor
+-                                            onClicked: root.openDay(miniDay.modelData.date, monthTile.month)
+-                                        }
+-                                    }
++                                    onClicked: root.openDay(miniDay.modelData.date, monthTile.month)
+                                 }
+                             }
+                         }
+                     }
+                 }
+             }
++        }
++    }
+ 
+-            Rectangle {
+-                Layout.fillWidth: true
+-                implicitHeight: 1
+-                color: Theme.moduleBorder
+-            }
++    Rectangle {
++        Layout.fillWidth: true
++        implicitHeight: 1
++        color: Theme.moduleBorder
++    }
+ 
+-            BarText {
+-                Layout.fillWidth: true
+-                horizontalAlignment: Text.AlignHCenter
+-                text: Qt.formatDateTime(root.selectedDate, "dddd, MMMM d, yyyy")
+-                color: Theme.subtext1
+-                font.pixelSize: Theme.fontSizeSmall
+-                elide: Text.ElideRight
+-            }
+-        }
++    BarText {
++        Layout.fillWidth: true
++        horizontalAlignment: Text.AlignHCenter
++        text: Qt.formatDateTime(root.selectedDate, "dddd, MMMM d, yyyy")
++        color: Theme.subtext1
++        font.pixelSize: Theme.fontSizeSmall
++        elide: Text.ElideRight
+     }
+ }
+diff --git a/quickshell/components/Clock.qml b/quickshell/components/Clock.qml
+index 96b8bab..d8367be 100644
+--- a/quickshell/components/Clock.qml
++++ b/quickshell/components/Clock.qml
+@@ -1,6 +1,6 @@
+ import QtQuick
+ import Quickshell
+-import "../config"
++import qs.config
+ 
+ Module {
+     id: root
+diff --git a/quickshell/components/Media.qml b/quickshell/components/Media.qml
+index 1aabc21..292fe73 100644
+--- a/quickshell/components/Media.qml
++++ b/quickshell/components/Media.qml
+@@ -1,7 +1,7 @@
+ import QtQuick
+ import QtQuick.Layouts
+ import Quickshell.Services.Mpris
+-import "../config"
++import qs.config
+ 
+ Module {
+     id: root
+diff --git a/quickshell/components/Module.qml b/quickshell/components/Module.qml
+index 8e5bcb1..80cc0f4 100644
+--- a/quickshell/components/Module.qml
++++ b/quickshell/components/Module.qml
+@@ -1,6 +1,6 @@
+ import QtQuick
+ import QtQuick.Layouts
+-import "../config"
++import qs.config
+ 
+ Rectangle {
+     id: root
+diff --git a/quickshell/components/NotificationButton.qml b/quickshell/components/NotificationButton.qml
+index c1d26fa..30db410 100644
+--- a/quickshell/components/NotificationButton.qml
++++ b/quickshell/components/NotificationButton.qml
+@@ -1,7 +1,7 @@
+ import QtQuick
+ import Quickshell
+-import "../config"
+-import "../services"
++import qs.config
++import qs.services
+ 
+ Module {
+     id: root
+diff --git a/quickshell/components/NotificationCard.qml b/quickshell/components/NotificationCard.qml
+index 68fc5d8..e256d8b 100644
+--- a/quickshell/components/NotificationCard.qml
++++ b/quickshell/components/NotificationCard.qml
+@@ -2,8 +2,8 @@ pragma ComponentBehavior: Bound
+ import QtQuick
+ import QtQuick.Layouts
+ import Quickshell.Widgets
+-import "../config"
+-import "../services"
++import qs.config
++import qs.services
+ 
+ Rectangle {
+     id: root
+diff --git a/quickshell/components/NotificationCenter.qml b/quickshell/components/NotificationCenter.qml
+index 8d6d1e6..b626ff2 100644
+--- a/quickshell/components/NotificationCenter.qml
++++ b/quickshell/components/NotificationCenter.qml
+@@ -2,36 +2,21 @@ pragma ComponentBehavior: Bound
+ import QtQuick
+ import QtQuick.Layouts
+ import Quickshell
+-import Quickshell.Hyprland
+-import "../config"
+-import "../services"
++import qs.config
++import qs.services
+ 
+-PanelWindow {
++BarPopup {
+     id: popup
+ 
+-    required property var barWindow
+     property var collapsedApps: []
+ 
+-    screen: barWindow !== null ? barWindow.screen : null
+-    exclusionMode: ExclusionMode.Ignore
+-    aboveWindows: true
+-    focusable: true
+-    color: "transparent"
+-    surfaceFormat.opaque: false
++    title: "Notifications"
+     implicitWidth: 420
+-    implicitHeight: Math.max(200, Math.min(640, (screen !== null ? screen.height : 800) - (Theme.barHeight + Theme.barMargin + 22)))
++    implicitHeight: Math.max(200, Math.min(640, (screen !== null ? screen.height : 800) - Theme.popupTop - Theme.popupEdgeMargin))
++    anchors.right: true
++    margins.right: Theme.popupEdgeMargin
+ 
+-    anchors {
+-        top: true
+-        right: true
+-    }
+-
+-    margins {
+-        top: Theme.barHeight + Theme.barMargin + 10
+-        right: 12
+-    }
+-
+-    onVisibleChanged: grab.active = visible
++    onCloseRequested: NotificationState.closeCenter()
+ 
+     function toggleGroup(appName) {
+         collapsedApps = collapsedApps.includes(appName) ? collapsedApps.filter(item => item !== appName) : collapsedApps.concat([appName]);
+@@ -42,51 +27,30 @@ PanelWindow {
+         collapsedApps = collapsedApps.filter(appName => appNames.includes(appName));
+     }
+ 
+-    component ControlButton: Rectangle {
+-        id: button
+-
+-        required property string text
+-        property int textSize: Theme.fontSizeSmall
+-        signal clicked
+-
+-        implicitWidth: label.implicitWidth + 20
+-        implicitHeight: 32
+-        color: mouse.containsMouse ? Theme.surface1 : Theme.surface0
+-        radius: 9
+-        border.width: 1
+-        border.color: Theme.moduleBorder
+-
+-        BarText {
+-            id: label
+-
+-            anchors.centerIn: parent
+-            text: button.text
+-            color: Theme.text
+-            font.pixelSize: button.textSize
+-        }
+-
+-        MouseArea {
+-            id: mouse
+-
+-            anchors.fill: parent
+-            hoverEnabled: true
+-            cursorShape: Qt.PointingHandCursor
+-            onClicked: button.clicked()
++    headerActions: [
++        Rectangle {
++            visible: NotificationState.count > 0
++            implicitWidth: countText.implicitWidth + 16
++            implicitHeight: 26
++            color: Theme.blue
++            radius: 13
++
++            BarText {
++                id: countText
++
++                anchors.centerIn: parent
++                text: NotificationState.count
++                color: Theme.crust
++                font.pixelSize: Theme.fontSizeSmall
++                font.weight: Font.Bold
++            }
++        },
++        TextButton {
++            visible: NotificationState.count > 0
++            text: "Clear history"
++            onClicked: NotificationState.clear()
+         }
+-    }
+-
+-    HyprlandFocusGrab {
+-        id: grab
+-
+-        windows: [popup, popup.barWindow]
+-        onCleared: NotificationState.closeCenter()
+-    }
+-
+-    Item {
+-        anchors.fill: parent
+-        focus: true
+-        Keys.onEscapePressed: NotificationState.closeCenter()
+-    }
++    ]
+ 
+     Connections {
+         target: NotificationState
+@@ -97,218 +61,156 @@ PanelWindow {
+     }
+ 
+     Rectangle {
+-        anchors.fill: parent
+-        color: Theme.bar
+-        radius: 16
++        Layout.fillWidth: true
++        implicitHeight: 58
++        color: Theme.base
++        radius: Theme.moduleRadius
+         border.width: 1
+-        border.color: Theme.surface1
+-        clip: true
++        border.color: Theme.moduleBorder
+ 
+-        ColumnLayout {
++        RowLayout {
+             anchors.fill: parent
+-            anchors.margins: 16
+-            spacing: 12
++            anchors.margins: 12
++            spacing: 10
+ 
+-            RowLayout {
+-                Layout.fillWidth: true
+-                spacing: 8
++            BarText {
++                text: NotificationState.dnd ? "󰪑" : "󰂜"
++                color: NotificationState.dnd ? Theme.yellow : Theme.blue
++                font.pixelSize: 20
++            }
++
++            ColumnLayout {
++                spacing: 0
+ 
+                 BarText {
+-                    text: "Notifications"
++                    text: "Do not disturb"
+                     color: Theme.text
+-                    font.pixelSize: 20
+-                    font.weight: Font.Bold
+-                }
+-
+-                Item {
+-                    Layout.fillWidth: true
+-                }
+-
+-                Rectangle {
+-                    visible: NotificationState.count > 0
+-                    implicitWidth: countText.implicitWidth + 16
+-                    implicitHeight: 26
+-                    color: Theme.blue
+-                    radius: 13
+-
+-                    BarText {
+-                        id: countText
+-
+-                        anchors.centerIn: parent
+-                        text: NotificationState.count
+-                        color: Theme.crust
+-                        font.pixelSize: Theme.fontSizeSmall
+-                        font.weight: Font.Bold
+-                    }
+-                }
+-
+-                ControlButton {
+-                    visible: NotificationState.count > 0
+-                    text: "Clear history"
+-                    onClicked: NotificationState.clear()
++                    font.weight: Font.DemiBold
+                 }
+ 
+-                ControlButton {
+-                    Layout.preferredWidth: 32
+-                    text: "×"
+-                    textSize: 22
+-                    onClicked: NotificationState.closeCenter()
++                BarText {
++                    text: "Silence notification popups"
++                    color: Theme.overlay1
++                    font.pixelSize: Theme.fontSizeSmall
+                 }
+             }
+ 
+-            Rectangle {
++            Item {
+                 Layout.fillWidth: true
+-                implicitHeight: 58
+-                color: Theme.base
+-                radius: Theme.moduleRadius
+-                border.width: 1
+-                border.color: Theme.moduleBorder
+-
+-                RowLayout {
+-                    anchors.fill: parent
+-                    anchors.margins: 12
+-                    spacing: 10
+-
+-                    BarText {
+-                        text: NotificationState.dnd ? "󰪑" : "󰂜"
+-                        color: NotificationState.dnd ? Theme.yellow : Theme.blue
+-                        font.pixelSize: 20
+-                    }
+-
+-                    ColumnLayout {
+-                        spacing: 0
++            }
+ 
+-                        BarText {
+-                            text: "Do not disturb"
+-                            color: Theme.text
+-                            font.weight: Font.DemiBold
+-                        }
++            Rectangle {
++                implicitWidth: 46
++                implicitHeight: 26
++                color: NotificationState.dnd ? Theme.blue : Theme.surface2
++                radius: 13
+ 
+-                        BarText {
+-                            text: "Silence notification popups"
+-                            color: Theme.overlay1
+-                            font.pixelSize: Theme.fontSizeSmall
++                Rectangle {
++                    x: NotificationState.dnd ? 23 : 3
++                    width: 20
++                    height: 20
++                    anchors.verticalCenter: parent.verticalCenter
++                    color: NotificationState.dnd ? Theme.crust : Theme.text
++                    radius: 10
++
++                    Behavior on x {
++                        NumberAnimation {
++                            duration: Theme.animationDuration
+                         }
+                     }
++                }
+ 
+-                    Item {
+-                        Layout.fillWidth: true
+-                    }
+-
+-                    Rectangle {
+-                        implicitWidth: 46
+-                        implicitHeight: 26
+-                        color: NotificationState.dnd ? Theme.blue : Theme.surface2
+-                        radius: 13
+-
+-                        Rectangle {
+-                            x: NotificationState.dnd ? 23 : 3
+-                            width: 20
+-                            height: 20
+-                            anchors.verticalCenter: parent.verticalCenter
+-                            color: NotificationState.dnd ? Theme.crust : Theme.text
+-                            radius: 10
+-
+-                            Behavior on x {
+-                                NumberAnimation {
+-                                    duration: Theme.animationDuration
+-                                }
+-                            }
+-                        }
+-
+-                        MouseArea {
+-                            anchors.fill: parent
+-                            cursorShape: Qt.PointingHandCursor
+-                            onClicked: NotificationState.toggleDnd()
+-                        }
+-                    }
++                MouseArea {
++                    anchors.fill: parent
++                    cursorShape: Qt.PointingHandCursor
++                    onClicked: NotificationState.toggleDnd()
+                 }
+             }
++        }
++    }
+ 
+-            Rectangle {
+-                Layout.fillWidth: true
+-                implicitHeight: 1
+-                color: Theme.moduleBorder
+-            }
++    Rectangle {
++        Layout.fillWidth: true
++        implicitHeight: 1
++        color: Theme.moduleBorder
++    }
+ 
+-            Flickable {
+-                id: list
++    Flickable {
++        id: list
+ 
+-                Layout.fillWidth: true
+-                Layout.fillHeight: true
+-                visible: NotificationState.count > 0
+-                clip: true
+-                contentWidth: width
+-                contentHeight: groupColumn.implicitHeight
+-
+-                WheelHandler {
+-                    onWheel: function (wheel) {
+-                        const maximum = Math.max(0, list.contentHeight - list.height);
+-                        list.contentY = Math.max(0, Math.min(maximum, list.contentY - wheel.angleDelta.y));
+-                        wheel.accepted = true;
+-                    }
+-                }
++        Layout.fillWidth: true
++        Layout.fillHeight: true
++        visible: NotificationState.count > 0
++        clip: true
++        contentWidth: width
++        contentHeight: groupColumn.implicitHeight
++
++        WheelHandler {
++            onWheel: function (wheel) {
++                const maximum = Math.max(0, list.contentHeight - list.height);
++                list.contentY = Math.max(0, Math.min(maximum, list.contentY - wheel.angleDelta.y));
++                wheel.accepted = true;
++            }
++        }
+ 
+-                Column {
+-                    id: groupColumn
++        Column {
++            id: groupColumn
+ 
+-                    width: list.width
+-                    spacing: 10
++            width: list.width
++            spacing: 10
+ 
+-                    BarText {
+-                        visible: NotificationState.groups.length > 0
+-                        text: "History"
+-                        color: Theme.blue
+-                        font.pixelSize: Theme.fontSizeSmall
+-                        font.weight: Font.Bold
+-                    }
++            BarText {
++                visible: NotificationState.groups.length > 0
++                text: "History"
++                color: Theme.blue
++                font.pixelSize: Theme.fontSizeSmall
++                font.weight: Font.Bold
++            }
+ 
+-                    Repeater {
+-                        model: popup.visible ? NotificationState.groups : []
++            Repeater {
++                model: popup.visible ? NotificationState.groups : []
+ 
+-                        delegate: NotificationGroup {
+-                            required property var modelData
++                delegate: NotificationGroup {
++                    required property var modelData
+ 
+-                            width: groupColumn.width
+-                            groupData: modelData
+-                            collapsed: popup.collapsedApps.includes(modelData.appName)
+-                            onToggleCollapse: popup.toggleGroup(modelData.appName)
+-                        }
+-                    }
++                    width: groupColumn.width
++                    groupData: modelData
++                    collapsed: popup.collapsedApps.includes(modelData.appName)
++                    onToggleCollapse: popup.toggleGroup(modelData.appName)
+                 }
+             }
++        }
++    }
+ 
+-            Item {
+-                Layout.fillWidth: true
+-                Layout.fillHeight: true
+-                visible: NotificationState.count === 0
+-
+-                Column {
+-                    anchors.centerIn: parent
+-                    spacing: 8
+-
+-                    BarText {
+-                        anchors.horizontalCenter: parent.horizontalCenter
+-                        text: "󰂜"
+-                        color: Theme.overlay1
+-                        font.pixelSize: 38
+-                    }
++    Item {
++        Layout.fillWidth: true
++        Layout.fillHeight: true
++        visible: NotificationState.count === 0
+ 
+-                    BarText {
+-                        anchors.horizontalCenter: parent.horizontalCenter
+-                        text: "All caught up"
+-                        color: Theme.text
+-                        font.pixelSize: 18
+-                        font.weight: Font.DemiBold
+-                    }
++        Column {
++            anchors.centerIn: parent
++            spacing: 8
+ 
+-                    BarText {
+-                        anchors.horizontalCenter: parent.horizontalCenter
+-                        text: "New notifications will appear here"
+-                        color: Theme.overlay1
+-                        font.pixelSize: Theme.fontSizeSmall
+-                    }
+-                }
++            BarText {
++                anchors.horizontalCenter: parent.horizontalCenter
++                text: "󰂜"
++                color: Theme.overlay1
++                font.pixelSize: 38
++            }
++
++            BarText {
++                anchors.horizontalCenter: parent.horizontalCenter
++                text: "All caught up"
++                color: Theme.text
++                font.pixelSize: 18
++                font.weight: Font.DemiBold
++            }
++
++            BarText {
++                anchors.horizontalCenter: parent.horizontalCenter
++                text: "New notifications will appear here"
++                color: Theme.overlay1
++                font.pixelSize: Theme.fontSizeSmall
+             }
+         }
+     }
+diff --git a/quickshell/components/NotificationGroup.qml b/quickshell/components/NotificationGroup.qml
+index 7844066..e582f61 100644
+--- a/quickshell/components/NotificationGroup.qml
++++ b/quickshell/components/NotificationGroup.qml
+@@ -1,8 +1,8 @@
+ pragma ComponentBehavior: Bound
+ import QtQuick
+ import QtQuick.Layouts
+-import "../config"
+-import "../services"
++import qs.config
++import qs.services
+ 
+ Column {
+     id: root
+diff --git a/quickshell/components/NotificationToasts.qml b/quickshell/components/NotificationToasts.qml
+index f2c6f2d..7c17c1a 100644
+--- a/quickshell/components/NotificationToasts.qml
++++ b/quickshell/components/NotificationToasts.qml
+@@ -2,8 +2,8 @@ pragma ComponentBehavior: Bound
+ import QtQuick
+ import Quickshell
+ import Quickshell.Hyprland
+-import "../config"
+-import "../services"
++import qs.config
++import qs.services
+ 
+ PanelWindow {
+     id: popup
+diff --git a/quickshell/components/TextButton.qml b/quickshell/components/TextButton.qml
+new file mode 100644
+index 0000000..bc9c4b7
+--- /dev/null
++++ b/quickshell/components/TextButton.qml
+@@ -0,0 +1,44 @@
++import QtQuick
++import qs.config
++
++// Bordered text/glyph button used in popup headers and toolbars.
++Rectangle {
++    id: root
++
++    required property string text
++    property int textSize: Theme.fontSizeSmall
++    property int padding: 20
++
++    signal clicked
++
++    implicitWidth: label.implicitWidth + padding
++    implicitHeight: Theme.buttonHeight
++    color: mouse.containsMouse ? Theme.surface1 : Theme.surface0
++    radius: Theme.buttonRadius
++    border.width: 1
++    border.color: Theme.moduleBorder
++
++    Behavior on color {
++        ColorAnimation {
++            duration: Theme.animationDuration
++        }
++    }
++
++    BarText {
++        id: label
++
++        anchors.centerIn: parent
++        text: root.text
++        color: Theme.text
++        font.pixelSize: root.textSize
++    }
++
++    MouseArea {
++        id: mouse
++
++        anchors.fill: parent
++        hoverEnabled: true
++        cursorShape: Qt.PointingHandCursor
++        onClicked: root.clicked()
++    }
++}
+diff --git a/quickshell/components/Tray.qml b/quickshell/components/Tray.qml
+index fdebc51..8700a5a 100644
+--- a/quickshell/components/Tray.qml
++++ b/quickshell/components/Tray.qml
+@@ -2,7 +2,7 @@ import QtQuick
+ import Quickshell
+ import Quickshell.Services.SystemTray
+ import Quickshell.Widgets
+-import "../config"
++import qs.config
+ 
+ Module {
+     id: root
+diff --git a/quickshell/components/Volume.qml b/quickshell/components/Volume.qml
+index 125a24e..58036d3 100644
+--- a/quickshell/components/Volume.qml
++++ b/quickshell/components/Volume.qml
+@@ -2,7 +2,7 @@ import QtQuick
+ import QtQuick.Layouts
+ import Quickshell
+ import Quickshell.Services.Pipewire
+-import "../config"
++import qs.config
+ 
+ Module {
+     id: root
+diff --git a/quickshell/components/Workspaces.qml b/quickshell/components/Workspaces.qml
+index d9879d4..cee26a5 100644
+--- a/quickshell/components/Workspaces.qml
++++ b/quickshell/components/Workspaces.qml
+@@ -1,7 +1,7 @@
+ import QtQuick
+ import Quickshell
+ import Quickshell.Hyprland
+-import "../config"
++import qs.config
+ 
+ Module {
+     id: root
+diff --git a/quickshell/config/Theme.qml b/quickshell/config/Theme.qml
+index a82cdd1..2807b70 100644
+--- a/quickshell/config/Theme.qml
++++ b/quickshell/config/Theme.qml
+@@ -1,7 +1,8 @@
+ pragma Singleton
+ import QtQuick
++import Quickshell
+ 
+-QtObject {
++Singleton {
+     readonly property string fontFamily: "FiraCode Nerd Font"
+     readonly property int fontSize: 16
+     readonly property int fontSizeSmall: 14
+@@ -17,6 +18,17 @@ QtObject {
+ 
+     readonly property int mediaTextWidth: 220
+ 
++    // Popups (calendar, notification centre)
++    readonly property int popupGap: 10
++    readonly property int popupTop: barHeight + barMargin + popupGap
++    readonly property int popupEdgeMargin: 12
++    readonly property int popupPadding: 16
++    readonly property int popupRadius: 16
++    readonly property int popupSpacing: 12
++    readonly property int popupTitleSize: 20
++    readonly property int buttonHeight: 32
++    readonly property int buttonRadius: 9
++
+     // Catppuccin Macchiato
+     readonly property color mauve: "#c6a0f6"
+     readonly property color red: "#ed8796"
+diff --git a/quickshell/config/qmldir b/quickshell/config/qmldir
+deleted file mode 100644
+index d57fb86..0000000
+--- a/quickshell/config/qmldir
++++ /dev/null
+@@ -1 +0,0 @@
+-singleton Theme 1.0 Theme.qml
+diff --git a/quickshell/services/NotificationState.qml b/quickshell/services/NotificationState.qml
+index 8e825ea..a8e7d11 100644
+--- a/quickshell/services/NotificationState.qml
++++ b/quickshell/services/NotificationState.qml
+@@ -3,7 +3,7 @@ import QtQuick
+ import Quickshell
+ import Quickshell.Services.Notifications
+ 
+-QtObject {
++Singleton {
+     id: root
+ 
+     property bool open: false
+@@ -15,7 +15,9 @@ QtObject {
+     readonly property int count: history.length
+     readonly property var groups: buildGroups(history)
+ 
+-    property NotificationServer server: NotificationServer {
++    NotificationServer {
++        id: server
++
+         actionsSupported: true
+         bodySupported: true
+         bodyMarkupSupported: false
+diff --git a/quickshell/services/qmldir b/quickshell/services/qmldir
+deleted file mode 100644
+index 7d4ddb5..0000000
+--- a/quickshell/services/qmldir
++++ /dev/null
+@@ -1 +0,0 @@
+-singleton NotificationState 1.0 NotificationState.qml
+-- 
+2.43.0

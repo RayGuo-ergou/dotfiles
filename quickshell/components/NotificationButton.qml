@@ -1,7 +1,7 @@
 import QtQuick
 import Quickshell
-import "../config"
-import "../services"
+import qs.config
+import qs.services
 
 Module {
     id: root

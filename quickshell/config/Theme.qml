@@ -1,7 +1,8 @@
 pragma Singleton
 import QtQuick
+import Quickshell
 
-QtObject {
+Singleton {
     readonly property string fontFamily: "FiraCode Nerd Font"
     readonly property int fontSize: 16
     readonly property int fontSizeSmall: 14
@@ -16,6 +17,17 @@ QtObject {
     readonly property int animationDuration: 120
 
     readonly property int mediaTextWidth: 220
+
+    // Popups (calendar, notification centre)
+    readonly property int popupGap: 10
+    readonly property int popupTop: barHeight + barMargin + popupGap
+    readonly property int popupEdgeMargin: 12
+    readonly property int popupPadding: 16
+    readonly property int popupRadius: 16
+    readonly property int popupSpacing: 12
+    readonly property int popupTitleSize: 20
+    readonly property int buttonHeight: 32
+    readonly property int buttonRadius: 9
 
     // Catppuccin Macchiato
     readonly property color mauve: "#c6a0f6"
