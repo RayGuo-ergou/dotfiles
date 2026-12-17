@@ -13,7 +13,7 @@ BarPopup {
 
     title: "Notifications"
     implicitWidth: 440
-    implicitHeight: Math.max(220, Math.min(720, (screen !== null ? screen.height : 800) - Theme.popupTop - Theme.popupEdgeMargin))
+    implicitHeight: Math.max(220, Math.min(720, (screen !== null ? screen.height : 800) - Theme.popupTop(screen) - Theme.popupEdgeMargin))
     anchors.right: true
     margins.right: Theme.popupEdgeMargin
 

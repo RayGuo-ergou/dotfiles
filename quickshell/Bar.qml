@@ -11,10 +11,14 @@ PanelWindow {
     required property ShellScreen targetScreen
     readonly property HyprlandMonitor monitor: Hyprland.monitorFor(targetScreen)
 
+    readonly property int topGap: Theme.barTopGap(targetScreen)
+    readonly property int bottomGap: Theme.barBottomGap(targetScreen)
+
     screen: targetScreen
     color: "transparent"
-    implicitHeight: Theme.barHeight + Theme.barMargin
-    exclusiveZone: Theme.barHeight + Theme.barMargin
+    implicitHeight: topGap + Theme.barHeight
+    // Also reserve the gap below the bar, so windows start bottomGap under it.
+    exclusiveZone: topGap + Theme.barHeight + bottomGap
 
     anchors {
         top: true
@@ -26,16 +30,16 @@ PanelWindow {
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.topMargin: Theme.barMargin
+        anchors.topMargin: root.topGap
         anchors.leftMargin: Theme.barMargin
         anchors.rightMargin: Theme.barMargin
         height: Theme.barHeight
 
         MouseArea {
             x: -Theme.barMargin
-            y: -Theme.barMargin
+            y: -root.topGap
             width: Math.max(220, workspaceSwitcher.width + Theme.barMargin * 2)
-            height: parent.height + Theme.barMargin
+            height: parent.height + root.topGap
             acceptedButtons: Qt.NoButton
 
             onWheel: function (wheel) {

@@ -3,7 +3,9 @@ local macchiato = require("themes.macchiato")
 hl.config({
 	general = {
 		gaps_in = 5,
-		gaps_out = 20,
+		-- No top gap: the space between the bar and windows is reserved by Quickshell
+		-- as a percentage of the screen height (Theme.barBottomGapPercent).
+		gaps_out = { top = 0, right = 20, bottom = 20, left = 20 },
 
 		border_size = 4,
 

@@ -48,10 +48,10 @@ PanelWindow {
 
         anchors.top: parent.top
         anchors.right: parent.right
-        anchors.topMargin: Theme.popupTop
+        anchors.topMargin: Theme.popupTop(popup.screen)
         anchors.rightMargin: Theme.popupEdgeMargin
         width: 400
-        height: Math.min(contentHeight, parent.height - Theme.popupTop - Theme.popupEdgeMargin)
+        height: Math.min(contentHeight, parent.height - Theme.popupTop(popup.screen) - Theme.popupEdgeMargin)
         spacing: 10
         interactive: contentHeight > height
         boundsBehavior: Flickable.StopAtBounds

@@ -26,7 +26,7 @@ PanelWindow {
     implicitHeight: layout.implicitHeight + Theme.popupPadding * 2
 
     anchors.top: true
-    margins.top: Theme.popupTop
+    margins.top: Theme.popupTop(screen)
 
     onVisibleChanged: grab.active = visible
 

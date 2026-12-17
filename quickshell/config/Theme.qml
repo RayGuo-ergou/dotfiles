@@ -8,7 +8,14 @@ Singleton {
     readonly property int fontSizeSmall: 14
 
     readonly property int barHeight: 48
+    // Side gaps (left/right of the bar), in px.
     readonly property int barMargin: 8
+    // Gaps above and below the bar, as a percentage of the screen height, so they
+    // scale with the monitor (0.75% = 8px at 1080p, 11px at 1440p). The bottom gap
+    // is reserved space between the bar and windows (Hyprland's top gaps_out is 0
+    // so the two don't add up). Equal values keep the bar evenly spaced.
+    readonly property real barTopGapPercent: 0.75
+    readonly property real barBottomGapPercent: 0.75
     readonly property int moduleHeight: 36
     readonly property int moduleRadius: 12
     readonly property int controlSize: 28
@@ -20,7 +27,6 @@ Singleton {
 
     // Popups (calendar, notification centre)
     readonly property int popupGap: 10
-    readonly property int popupTop: barHeight + barMargin + popupGap
     readonly property int popupEdgeMargin: 12
     readonly property int popupPadding: 16
     readonly property int popupRadius: 16
@@ -28,6 +34,23 @@ Singleton {
     readonly property int popupTitleSize: 20
     readonly property int buttonHeight: 32
     readonly property int buttonRadius: 9
+
+    function percentOfHeight(screen, percent) {
+        return Math.round((screen?.height ?? 1080) * percent / 100);
+    }
+
+    function barTopGap(screen) {
+        return percentOfHeight(screen, barTopGapPercent);
+    }
+
+    function barBottomGap(screen) {
+        return percentOfHeight(screen, barBottomGapPercent);
+    }
+
+    // Top edge for popups (calendar, notifications) just under the bar on this screen.
+    function popupTop(screen) {
+        return barTopGap(screen) + barHeight + popupGap;
+    }
 
     // Catppuccin Macchiato
     readonly property color mauve: "#c6a0f6"
