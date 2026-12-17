@@ -13,4 +13,5 @@ hl.on("hyprland.start", function()
 	hl.exec_cmd("ydotoold")
 	-- Just disable it
 	-- hl.exec_cmd("~/.config/hypr/scripts/checkmonitor")
+	hl.exec_cmd("quickshell")
 end)
