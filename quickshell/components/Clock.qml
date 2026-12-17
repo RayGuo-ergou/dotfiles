@@ -11,7 +11,6 @@ Module {
     spacing: 8
 
     property CalendarPopup calendar: CalendarPopup {
-        anchorItem: root
         barWindow: QsWindow.window
         currentTime: clock.date
         visible: root.calendarOpen

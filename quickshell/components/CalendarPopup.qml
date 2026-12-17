@@ -5,10 +5,9 @@ import Quickshell
 import Quickshell.Hyprland
 import "../config"
 
-PopupWindow {
+PanelWindow {
     id: root
 
-    required property Item anchorItem
     required property var barWindow
     property var currentTime: new Date()
     property var selectedDate: new Date()
@@ -19,14 +18,22 @@ PopupWindow {
 
     signal closeRequested
 
-    anchor.item: anchorItem
-    anchor.edges: Edges.Bottom | Edges.Left
-    anchor.gravity: Edges.Bottom | Edges.Right
-    anchor.rect.x: Math.round((anchorItem.width - width) / 2)
-    anchor.margins.bottom: 10
-    implicitWidth: yearView ? 1400 : 380
-    implicitHeight: calendarContent.implicitHeight + 32
+    screen: barWindow !== null ? barWindow.screen : null
+    exclusionMode: ExclusionMode.Ignore
+    aboveWindows: true
+    focusable: true
     color: "transparent"
+    surfaceFormat.opaque: false
+    implicitWidth: yearView ? Math.min(1400, (screen !== null ? screen.width : 1400) - 24) : 380
+    implicitHeight: calendarContent.implicitHeight + 32
+
+    anchors {
+        top: true
+    }
+
+    margins {
+        top: Theme.barHeight + Theme.barMargin + 10
+    }
 
     onVisibleChanged: {
         grab.active = visible;
@@ -41,9 +48,6 @@ PopupWindow {
             displayedYear = currentTime.getFullYear();
             displayedMonth = currentTime.getMonth();
         }
-        Qt.callLater(function () {
-            anchor.updateAnchor();
-        });
     }
 
     function sameDay(a, b) {
