@@ -8,23 +8,23 @@ import qs.services
 BarPopup {
     id: popup
 
-    property var collapsedApps: []
+    // App names whose groups are expanded; groups show only their latest notification otherwise.
+    property var expandedApps: []
 
     title: "Notifications"
-    implicitWidth: 420
-    implicitHeight: Math.max(200, Math.min(640, (screen !== null ? screen.height : 800) - Theme.popupTop - Theme.popupEdgeMargin))
+    implicitWidth: 440
+    implicitHeight: Math.max(220, Math.min(720, (screen !== null ? screen.height : 800) - Theme.popupTop - Theme.popupEdgeMargin))
     anchors.right: true
     margins.right: Theme.popupEdgeMargin
 
     onCloseRequested: NotificationState.closeCenter()
-
-    function toggleGroup(appName) {
-        collapsedApps = collapsedApps.includes(appName) ? collapsedApps.filter(item => item !== appName) : collapsedApps.concat([appName]);
+    onVisibleChanged: {
+        if (!visible)
+            expandedApps = [];
     }
 
-    function reconcileCollapsed() {
-        const appNames = NotificationState.groups.map(group => group.appName);
-        collapsedApps = collapsedApps.filter(appName => appNames.includes(appName));
+    function toggleGroup(appName) {
+        expandedApps = expandedApps.includes(appName) ? expandedApps.filter(name => name !== appName) : expandedApps.concat([appName]);
     }
 
     headerActions: [
@@ -47,26 +47,31 @@ BarPopup {
         },
         TextButton {
             visible: NotificationState.count > 0
-            text: "Clear history"
+            text: "Clear all"
             onClicked: NotificationState.clear()
         }
     ]
 
-    Connections {
-        target: NotificationState
-
-        function onGroupsChanged() {
-            popup.reconcileCollapsed();
-        }
-    }
-
+    // ---- do not disturb ----
     Rectangle {
         Layout.fillWidth: true
         implicitHeight: 58
         color: Theme.base
         radius: Theme.moduleRadius
         border.width: 1
-        border.color: Theme.moduleBorder
+        border.color: NotificationState.dnd ? Theme.yellow : Theme.moduleBorder
+
+        Behavior on border.color {
+            ColorAnimation {
+                duration: Theme.animationDuration
+            }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: NotificationState.toggleDnd()
+        }
 
         RowLayout {
             anchors.fill: parent
@@ -89,7 +94,7 @@ BarPopup {
                 }
 
                 BarText {
-                    text: "Silence notification popups"
+                    text: NotificationState.criticalBypassesDnd ? "Only critical notifications pop up" : "Silence notification popups"
                     color: Theme.overlay1
                     font.pixelSize: Theme.fontSizeSmall
                 }
@@ -102,8 +107,14 @@ BarPopup {
             Rectangle {
                 implicitWidth: 46
                 implicitHeight: 26
-                color: NotificationState.dnd ? Theme.blue : Theme.surface2
+                color: NotificationState.dnd ? Theme.yellow : Theme.surface2
                 radius: 13
+
+                Behavior on color {
+                    ColorAnimation {
+                        duration: Theme.animationDuration
+                    }
+                }
 
                 Rectangle {
                     x: NotificationState.dnd ? 23 : 3
@@ -116,72 +127,74 @@ BarPopup {
                     Behavior on x {
                         NumberAnimation {
                             duration: Theme.animationDuration
+                            easing.type: Easing.OutCubic
                         }
                     }
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: NotificationState.toggleDnd()
                 }
             }
         }
     }
 
-    Rectangle {
-        Layout.fillWidth: true
-        implicitHeight: 1
-        color: Theme.moduleBorder
-    }
-
-    Flickable {
+    // ---- history ----
+    ListView {
         id: list
 
         Layout.fillWidth: true
         Layout.fillHeight: true
         visible: NotificationState.count > 0
         clip: true
-        contentWidth: width
-        contentHeight: groupColumn.implicitHeight
+        spacing: 10
+        boundsBehavior: Flickable.StopAtBounds
 
-        WheelHandler {
-            onWheel: function (wheel) {
-                const maximum = Math.max(0, list.contentHeight - list.height);
-                list.contentY = Math.max(0, Math.min(maximum, list.contentY - wheel.angleDelta.y));
-                wheel.accepted = true;
+        model: ScriptModel {
+            values: popup.visible ? NotificationState.groups : []
+            objectProp: "appName"
+        }
+
+        delegate: NotificationGroup {
+            required property var modelData
+
+            width: list.width
+            group: modelData
+            expanded: popup.expandedApps.includes(modelData.appName)
+            onToggleExpanded: popup.toggleGroup(modelData.appName)
+        }
+
+        add: Transition {
+            NumberAnimation {
+                property: "opacity"
+                from: 0
+                to: 1
+                duration: 180
             }
         }
 
-        Column {
-            id: groupColumn
-
-            width: list.width
-            spacing: 10
-
-            BarText {
-                visible: NotificationState.groups.length > 0
-                text: "History"
-                color: Theme.blue
-                font.pixelSize: Theme.fontSizeSmall
-                font.weight: Font.Bold
-            }
-
-            Repeater {
-                model: popup.visible ? NotificationState.groups : []
-
-                delegate: NotificationGroup {
-                    required property var modelData
-
-                    width: groupColumn.width
-                    groupData: modelData
-                    collapsed: popup.collapsedApps.includes(modelData.appName)
-                    onToggleCollapse: popup.toggleGroup(modelData.appName)
+        remove: Transition {
+            ParallelAnimation {
+                NumberAnimation {
+                    property: "opacity"
+                    to: 0
+                    duration: 160
                 }
+                NumberAnimation {
+                    property: "x"
+                    to: 60
+                    duration: 160
+                    easing.type: Easing.InCubic
+                }
+            }
+        }
+
+        displaced: Transition {
+            NumberAnimation {
+                property: "y"
+                duration: 180
+                easing.type: Easing.OutCubic
             }
         }
     }
 
+    // ---- empty state ----
     Item {
         Layout.fillWidth: true
         Layout.fillHeight: true

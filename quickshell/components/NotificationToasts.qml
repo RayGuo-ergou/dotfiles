@@ -5,20 +5,24 @@ import Quickshell.Hyprland
 import qs.config
 import qs.services
 
+// Popup stack in the top-right corner of the focused monitor.
 PanelWindow {
     id: popup
 
     required property ShellScreen targetScreen
     required property HyprlandMonitor monitor
 
+    readonly property bool hasPopups: NotificationState.popups.length > 0
+
     screen: targetScreen
-    visible: NotificationState.toasts.length > 0 && !NotificationState.dnd && !NotificationState.open && monitor === Hyprland.focusedMonitor
+    // Stay mapped briefly after the last toast so its exit animation can play.
+    visible: monitor === Hyprland.focusedMonitor && (hasPopups || linger.running)
     exclusionMode: ExclusionMode.Ignore
     aboveWindows: true
     focusable: false
     color: "transparent"
     mask: Region {
-        item: toastStack
+        item: toastList
     }
 
     anchors {
@@ -28,52 +32,81 @@ PanelWindow {
         right: true
     }
 
-    Item {
-        id: toastStack
+    onHasPopupsChanged: {
+        if (!hasPopups)
+            linger.restart();
+    }
+
+    Timer {
+        id: linger
+
+        interval: 300
+    }
+
+    ListView {
+        id: toastList
 
         anchors.top: parent.top
         anchors.right: parent.right
-        anchors.topMargin: Theme.barHeight + Theme.barMargin + 10
-        anchors.rightMargin: 12
-        width: 390
-        height: Math.min(600, toastColumn.implicitHeight)
+        anchors.topMargin: Theme.popupTop
+        anchors.rightMargin: Theme.popupEdgeMargin
+        width: 400
+        height: Math.min(contentHeight, parent.height - Theme.popupTop - Theme.popupEdgeMargin)
+        spacing: 10
+        interactive: contentHeight > height
+        boundsBehavior: Flickable.StopAtBounds
 
-        Flickable {
-            id: list
+        model: ScriptModel {
+            values: NotificationState.popups
+        }
 
-            anchors.fill: parent
-            clip: true
-            contentWidth: width
-            contentHeight: toastColumn.implicitHeight
+        delegate: NotificationCard {
+            required property NotificationItem modelData
 
-            WheelHandler {
-                onWheel: function (wheel) {
-                    const maximum = Math.max(0, list.contentHeight - list.height);
-                    list.contentY = Math.max(0, Math.min(maximum, list.contentY - wheel.angleDelta.y));
-                    wheel.accepted = true;
+            width: toastList.width
+            item: modelData
+            toast: true
+        }
+
+        add: Transition {
+            ParallelAnimation {
+                NumberAnimation {
+                    property: "x"
+                    from: 80
+                    to: 0
+                    duration: 220
+                    easing.type: Easing.OutCubic
+                }
+                NumberAnimation {
+                    property: "opacity"
+                    from: 0
+                    to: 1
+                    duration: 180
                 }
             }
+        }
 
-            Column {
-                id: toastColumn
-
-                width: list.width
-                spacing: 10
-
-                Repeater {
-                    model: ScriptModel {
-                        values: popup.visible ? NotificationState.toasts : []
-                        objectProp: "id"
-                    }
-
-                    delegate: NotificationCard {
-                        required property var modelData
-
-                        width: toastColumn.width
-                        notification: modelData
-                        toast: true
-                    }
+        remove: Transition {
+            ParallelAnimation {
+                NumberAnimation {
+                    property: "x"
+                    to: 80
+                    duration: 180
+                    easing.type: Easing.InCubic
                 }
+                NumberAnimation {
+                    property: "opacity"
+                    to: 0
+                    duration: 180
+                }
+            }
+        }
+
+        displaced: Transition {
+            NumberAnimation {
+                property: "y"
+                duration: 200
+                easing.type: Easing.OutCubic
             }
         }
     }

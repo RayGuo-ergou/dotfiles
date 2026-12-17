@@ -9,14 +9,16 @@ Module {
     horizontalPadding: 10
     spacing: 5
 
+    readonly property string screenName: QsWindow.window?.screen?.name ?? ""
+
     property NotificationCenter center: NotificationCenter {
         barWindow: QsWindow.window
-        visible: NotificationState.open && NotificationState.anchorItem === root
+        visible: root.screenName !== "" && NotificationState.openScreen === root.screenName
     }
 
     onClicked: function (mouse) {
         if (mouse.button === Qt.LeftButton)
-            NotificationState.toggleCenter(root);
+            NotificationState.toggleCenter(root.screenName);
         else if (mouse.button === Qt.RightButton)
             NotificationState.toggleDnd();
     }

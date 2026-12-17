@@ -1,19 +1,49 @@
 pragma Singleton
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland
+import Quickshell.Io
 import Quickshell.Services.Notifications
 
+// Notification daemon: owns the server, the history, popups and DND.
+//
+// IPC (bind these in Hyprland):
+//   qs ipc call notifications toggle      open/close the centre on the focused monitor
+//   qs ipc call notifications toggleDnd
+//   qs ipc call notifications clear
+//   qs ipc call notifications dismissLatest
 Singleton {
     id: root
 
-    property bool open: false
-    property var anchorItem: null
-    property bool dnd: false
-    property var history: []
-    property var toasts: []
+    property int maxHistory: 50
+    property int maxPopups: 4
+    property int defaultTimeout: 6000
+    // Critical notifications still pop up while DND is on.
+    property bool criticalBypassesDnd: true
+    // Don't pop up normal notifications over a fullscreen window.
+    property bool quietWhenFullscreen: true
 
+    property bool dnd: false
+    // Name of the screen whose notification centre is open, "" when closed.
+    property string openScreen: ""
+    readonly property bool open: openScreen !== ""
+
+    // Newest first. Includes transient notifications while they are popped up.
+    property list<NotificationItem> items: []
+    readonly property var history: items.filter(item => !item.isTransient)
+    readonly property var popups: items.filter(item => item.popup).slice(0, maxPopups)
     readonly property int count: history.length
     readonly property var groups: buildGroups(history)
+
+    // Ticks so relative times ("5m") stay fresh.
+    property date now: new Date()
+
+    Timer {
+        interval: 30000
+        running: true
+        repeat: true
+        onTriggered: root.now = new Date()
+    }
 
     NotificationServer {
         id: server
@@ -29,231 +59,166 @@ Singleton {
         inlineReplySupported: false
         keepOnReload: true
 
-        onNotification: function (notification) {
-            root.receive(notification);
+        onNotification: notification => root.receive(notification)
+    }
+
+    property Component itemComponent: Component {
+        NotificationItem {}
+    }
+
+    IpcHandler {
+        target: "notifications"
+
+        function toggle(): void {
+            root.toggleCenter(Hyprland.focusedMonitor?.name ?? "");
+        }
+
+        function open(): void {
+            if (!root.open)
+                root.toggleCenter(Hyprland.focusedMonitor?.name ?? "");
+        }
+
+        function close(): void {
+            root.closeCenter();
+        }
+
+        function toggleDnd(): void {
+            root.toggleDnd();
+        }
+
+        function isDnd(): bool {
+            return root.dnd;
+        }
+
+        function clear(): void {
+            root.clear();
+        }
+
+        function dismissLatest(): void {
+            if (root.items.length > 0)
+                root.items[0].dismiss();
+        }
+
+        function count(): int {
+            return root.count;
         }
     }
 
-    function urgencyName(urgency) {
-        if (urgency === NotificationUrgency.Critical)
-            return "critical";
-        if (urgency === NotificationUrgency.Low)
-            return "low";
-        return "normal";
+    function fullscreenActive() {
+        return Hyprland.focusedMonitor?.activeWorkspace?.hasFullscreen ?? false;
     }
 
-    function resolveIconPath(icon) {
-        if (icon.length === 0)
-            return "";
-        if (icon.startsWith("/") || icon.includes("://") || icon.startsWith("data:") || icon.startsWith("qrc:"))
-            return icon;
-        return Quickshell.iconPath(icon, true);
+    function shouldAlert(item) {
+        if (open)
+            return false;
+        if (item.critical && criticalBypassesDnd)
+            return true;
+        return !dnd && !(quietWhenFullscreen && fullscreenActive());
     }
 
-    function resolveAppIcon(source) {
-        const image = resolveIconPath(source.image);
-        if (image.length > 0)
-            return image;
+    function receive(notification) {
+        const alert = !notification.lastGeneration && root.shouldAlert({
+            critical: notification.urgency === NotificationUrgency.Critical
+        });
 
-        const appIcon = resolveIconPath(source.appIcon);
-        if (appIcon.length > 0)
-            return appIcon;
-
-        let entry = null;
-        if (source.desktopEntry.length > 0)
-            entry = DesktopEntries.byId(source.desktopEntry);
-        if (entry === null && source.appName.length > 0)
-            entry = DesktopEntries.heuristicLookup(source.appName);
-
-        return entry !== null ? resolveIconPath(entry.icon) : "";
-    }
-
-    function wrap(source) {
-        const actions = [];
-        let hasDefaultAction = false;
-        for (const action of source.actions) {
-            if (action.identifier === "default") {
-                hasDefaultAction = true;
-            } else {
-                actions.push({
-                    identifier: action.identifier,
-                    text: action.text
-                });
-            }
-        }
-
-        return {
-            id: source.id,
-            appName: source.appName || "Application",
-            appIcon: resolveAppIcon(source),
-            summary: source.summary,
-            body: source.body,
-            urgency: urgencyName(source.urgency),
-            actions: actions,
-            hasDefaultAction: hasDefaultAction,
-            expireTimeout: source.expireTimeout,
-            transient: source.transient,
-            source: source
-        };
-    }
-
-    function refreshNotification(source, showToast) {
-        let replacement = null;
-        for (const item of root.history) {
-            if (item.source === source) {
-                replacement = wrap(source);
-                break;
-            }
-        }
-        if (replacement === null) {
-            for (const item of root.toasts) {
-                if (item.source === source) {
-                    replacement = wrap(source);
-                    break;
-                }
-            }
-        }
-        if (replacement === null)
+        // A transient notification nobody will see is dropped straight away.
+        if (notification.transient && !alert)
             return;
+        notification.tracked = true;
 
-        root.history = root.history.map(item => item.source === source ? replacement : item);
-        root.toasts = root.toasts.map(item => item.source === source ? replacement : item);
+        const item = itemComponent.createObject(root, {
+            notification: notification,
+            defaultTimeout: Qt.binding(() => root.defaultTimeout)
+        });
+        item.closed.connect(() => root.remove(item));
+        item.updated.connect(() => {
+            if (root.shouldAlert(item))
+                item.showPopup();
+        });
 
-        if (showToast && !root.dnd && !root.open && !source.lastGeneration) {
-            root.toasts = root.toasts.filter(item => item.source !== source).concat([replacement]).slice(-4);
-        }
+        root.items = [item].concat(root.items);
+        if (alert)
+            item.showPopup();
+        trimHistory();
+    }
+
+    function remove(item) {
+        root.items = root.items.filter(other => other !== item);
+        // Let delegates finish their remove animation before the object goes.
+        item.destroy(1000);
     }
 
     function trimHistory() {
-        const dropped = root.history.slice(50);
-        root.history = root.history.slice(0, 50);
-        for (const item of dropped)
-            item.source.dismiss();
+        const extra = history.slice(maxHistory);
+        for (const item of extra)
+            item.dismiss();
     }
 
-    function receive(source) {
-        const shouldAlert = !source.lastGeneration && !root.dnd;
-        source.tracked = !source.transient || shouldAlert;
-        if (!source.tracked)
-            return;
-        root.history = root.history.filter(item => item.id !== source.id);
-        root.toasts = root.toasts.filter(item => item.id !== source.id);
-
-        const model = wrap(source);
-        if (!source.transient) {
-            root.history = [model].concat(root.history);
-            trimHistory();
-        }
-        if (shouldAlert)
-            root.toasts = root.toasts.concat([model]).slice(-4);
-
-        source.closed.connect(function () {
-            root.removeSource(source);
-        });
-        const refresh = function () {
-            root.refreshNotification(source, false);
-        };
-        const refreshAndShow = function () {
-            root.refreshNotification(source, true);
-        };
-
-        source.actionsChanged.connect(refresh);
-        source.appNameChanged.connect(refresh);
-        source.appIconChanged.connect(refresh);
-        source.imageChanged.connect(refresh);
-        source.desktopEntryChanged.connect(refresh);
-        source.urgencyChanged.connect(refresh);
-        source.expireTimeoutChanged.connect(refresh);
-        source.summaryChanged.connect(refreshAndShow);
-        source.bodyChanged.connect(refreshAndShow);
-    }
-
-    function removeSource(source) {
-        root.history = root.history.filter(item => item.source !== source);
-        root.toasts = root.toasts.filter(item => item.source !== source);
-    }
-
-    function buildGroups(source) {
+    function buildGroups(list) {
         const groups = [];
         const byApp = new Map();
-
-        for (const notification of source) {
-            let group = byApp.get(notification.appName);
+        for (const item of list) {
+            let group = byApp.get(item.appName);
             if (group === undefined) {
                 group = {
-                    appName: notification.appName,
-                    notifications: []
+                    appName: item.appName,
+                    items: []
                 };
-                byApp.set(notification.appName, group);
+                byApp.set(item.appName, group);
                 groups.push(group);
             }
-            group.notifications.push(notification);
+            group.items.push(item);
         }
-
         return groups;
     }
 
-    function toggleCenter(anchor) {
-        if (root.open && root.anchorItem === anchor) {
-            root.open = false;
-        } else {
-            root.anchorItem = anchor;
-            root.open = true;
-            root.toasts = [];
+    function timeLabel(time) {
+        const minutes = Math.floor((root.now - time) / 60000);
+        if (minutes < 1)
+            return "now";
+        if (minutes < 60)
+            return `${minutes}m`;
+        const hours = Math.floor(minutes / 60);
+        if (hours < 24)
+            return `${hours}h`;
+        return hours < 48 ? "yesterday" : Qt.formatDate(time, "d MMM");
+    }
+
+    function toggleCenter(screenName) {
+        if (root.openScreen === screenName) {
+            root.closeCenter();
+            return;
         }
+        root.openScreen = screenName;
+        for (const item of root.popups)
+            item.hidePopup();
     }
 
     function closeCenter() {
-        root.open = false;
+        root.openScreen = "";
     }
 
     function toggleDnd() {
         root.dnd = !root.dnd;
-        if (root.dnd)
-            root.toasts = [];
-    }
-
-    function removeToast(notification) {
-        root.toasts = root.toasts.filter(item => item.source !== notification.source);
-    }
-
-    function hide(notification) {
-        removeToast(notification);
-        if (notification.transient)
-            notification.source.expire();
-    }
-
-    function dismiss(notification) {
-        const source = notification.source;
-        removeSource(source);
-        source.dismiss();
-    }
-
-    function invoke(notification, actionIdentifier) {
-        removeToast(notification);
-        for (const action of notification.source.actions) {
-            if (action.identifier === actionIdentifier) {
-                action.invoke();
-                return;
-            }
+        if (!root.dnd)
+            return;
+        for (const item of root.popups) {
+            if (!(item.critical && root.criticalBypassesDnd))
+                item.hidePopup();
         }
-        console.warn("Notification action is no longer available:", actionIdentifier);
     }
 
-    function invokeDefault(notification) {
-        invoke(notification, "default");
+    function dismissGroup(group) {
+        for (const item of [...group.items])
+            item.dismiss();
     }
 
     function clear() {
-        const currentToasts = [...root.toasts];
-        root.toasts = [];
-        for (const notification of currentToasts) {
-            if (notification.transient)
-                notification.source.expire();
+        for (const item of [...root.items]) {
+            if (item.isTransient)
+                item.hidePopup();
+            else
+                item.dismiss();
         }
-
-        const currentHistory = [...root.history];
-        for (const notification of currentHistory)
-            dismiss(notification);
     }
 }
