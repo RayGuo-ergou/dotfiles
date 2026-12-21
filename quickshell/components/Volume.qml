@@ -10,6 +10,30 @@ Module {
     readonly property PwNode sink: Pipewire.defaultAudioSink
     readonly property PwNode source: Pipewire.defaultAudioSource
 
+    // "" (closed), "output" or "input": which mixer the right-click opened.
+    property string mixerMode: ""
+
+    property AudioMixer mixer: AudioMixer {
+        barWindow: QsWindow.window
+        visible: root.mixerMode !== ""
+        input: root.mixerMode === "input"
+        onCloseRequested: root.mixerMode = ""
+    }
+
+    function toggleMixer(mode) {
+        if (mixerMode === mode) {
+            mixerMode = "";
+            return;
+        }
+        // Line the mixer's right edge up with this module.
+        const window = QsWindow.window;
+        if (window !== null) {
+            const edge = root.mapToItem(null, root.width, 0).x;
+            mixer.rightOffset = Math.max(Theme.popupEdgeMargin, Math.round(window.width - edge));
+        }
+        mixerMode = mode;
+    }
+
     interactive: false
     horizontalPadding: 6
     spacing: 4
@@ -80,8 +104,15 @@ Module {
             enabled: control.audio !== null
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
 
-            onClicked: control.audio.muted = !control.audio.muted
+            // Left: mute. Right: per-app mixer.
+            onClicked: function (mouse) {
+                if (mouse.button === Qt.RightButton)
+                    root.toggleMixer(control.microphone ? "input" : "output");
+                else
+                    control.audio.muted = !control.audio.muted;
+            }
             onWheel: function (wheel) {
                 const delta = wheel.angleDelta.y !== 0 ? wheel.angleDelta.y : wheel.pixelDelta.y;
                 if (delta === 0)
@@ -97,11 +128,12 @@ Module {
 
         BarTooltip {
             target: control
-            shown: audioMouse.containsMouse
+            shown: audioMouse.containsMouse && root.mixerMode === ""
             text: {
                 const what = control.microphone ? "Microphone" : "Output";
                 const level = control.audio === null ? "unavailable" : control.muted ? "muted" : `${control.percent}%`;
-                return control.deviceName.length > 0 ? `${what} · ${level}\n${control.deviceName}` : `${what} · ${level}`;
+                const head = control.deviceName.length > 0 ? `${what} · ${level}\n${control.deviceName}` : `${what} · ${level}`;
+                return `${head}\nRight-click: app volumes`;
             }
         }
     }
