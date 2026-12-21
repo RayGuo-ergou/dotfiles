@@ -16,6 +16,11 @@ BarPopup {
     property int viewYear: today.getFullYear()
     property int viewMonth: today.getMonth()
     property bool yearView: false
+    // Month/year dropdown under the title.
+    property bool monthMenuOpen: false
+    property int menuYear: viewYear
+    property real menuX: 0
+    property real menuY: 0
 
     readonly property var cells: buildCells(viewYear, viewMonth)
     readonly property bool viewingToday: !yearView && viewYear === today.getFullYear() && viewMonth === today.getMonth() && sameDay(selectedDate, today)
@@ -43,6 +48,7 @@ BarPopup {
 
     onVisibleChanged: {
         if (visible) {
+            monthMenuOpen = false;
             yearView = false;
             goToday();
         }
@@ -156,12 +162,31 @@ BarPopup {
     }
 
     function openMonth(year, month) {
+        monthMenuOpen = false;
         yearView = false;
         setView(year, month);
     }
 
+    function toggleMonthMenu() {
+        if (!monthMenuOpen) {
+            menuYear = viewYear;
+            // Drop down centred under the title.
+            const below = titleButton.mapToItem(root.contentItem, 0, titleButton.height);
+            menuX = Math.round(below.x + (titleButton.width - monthMenu.width) / 2);
+            menuY = Math.round(below.y + 6);
+        }
+        monthMenuOpen = !monthMenuOpen;
+    }
+
     function handleKey(event) {
         const shift = event.modifiers & Qt.ShiftModifier;
+
+        // While the month menu is open, Escape closes just the menu (not the calendar).
+        if (monthMenuOpen && event.key === Qt.Key_Escape) {
+            monthMenuOpen = false;
+            event.accepted = true;
+            return;
+        }
 
         switch (event.key) {
         case Qt.Key_H:
@@ -375,10 +400,15 @@ BarPopup {
 
             NavButton {
                 text: "‹"
-                onClicked: root.page(-1)
+                onClicked: {
+                    root.monthMenuOpen = false;
+                    root.page(-1);
+                }
             }
 
             Rectangle {
+                id: titleButton
+
                 Layout.fillWidth: true
                 implicitHeight: Theme.buttonHeight + 4
                 radius: Theme.buttonRadius
@@ -392,7 +422,7 @@ BarPopup {
 
                 BarText {
                     anchors.centerIn: parent
-                    text: root.yearView ? `${root.viewYear}  ▴` : `${Qt.formatDate(new Date(root.viewYear, root.viewMonth, 1), "MMMM yyyy")}  ▾`
+                    text: (root.yearView ? `${root.viewYear}` : Qt.formatDate(new Date(root.viewYear, root.viewMonth, 1), "MMMM yyyy")) + (root.monthMenuOpen ? "  ▴" : "  ▾")
                     color: Theme.lavender
                     font.pixelSize: 18
                     font.weight: Font.DemiBold
@@ -404,7 +434,125 @@ BarPopup {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: root.yearView = !root.yearView
+                    onClicked: root.toggleMonthMenu()
+                }
+
+                // ---- month / year dropdown ----
+                // Both live on the window's content item, outside all layouts, so they
+                // stack (and take clicks) above everything else in the popup.
+
+                // Click anywhere outside the menu to close it.
+                MouseArea {
+                    parent: root.contentItem
+                    anchors.fill: parent
+                    z: 100
+                    visible: root.monthMenuOpen
+                    onClicked: root.monthMenuOpen = false
+                    onWheel: function (wheel) {
+                        wheel.accepted = true;
+                    }
+                }
+
+                Rectangle {
+                    id: monthMenu
+
+                    parent: root.contentItem
+                    z: 101
+                    visible: root.monthMenuOpen
+                    x: root.menuX
+                    y: root.menuY
+                    width: 300
+                    height: menuLayout.implicitHeight + 20
+                    radius: Theme.moduleRadius
+                    color: Theme.base
+                    border.width: 1
+                    border.color: Theme.surface1
+
+                    // Swallow clicks/wheel on the menu background so they don't reach the grid.
+                    MouseArea {
+                        anchors.fill: parent
+                        onWheel: function (wheel) {
+                            const delta = wheel.angleDelta.y !== 0 ? wheel.angleDelta.y : wheel.pixelDelta.y;
+                            if (delta !== 0)
+                                root.menuYear += delta > 0 ? -1 : 1;
+                        }
+                    }
+
+                    ColumnLayout {
+                        id: menuLayout
+
+                        anchors.fill: parent
+                        anchors.margins: 10
+                        spacing: 8
+
+                        // year stepper
+                        RowLayout {
+                            Layout.fillWidth: true
+
+                            NavButton {
+                                text: "‹"
+                                onClicked: root.menuYear--
+                            }
+
+                            BarText {
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignHCenter
+                                text: root.menuYear
+                                color: root.menuYear === root.today.getFullYear() ? Theme.blue : Theme.text
+                                font.pixelSize: 16
+                                font.weight: Font.Bold
+                            }
+
+                            NavButton {
+                                text: "›"
+                                onClicked: root.menuYear++
+                            }
+                        }
+
+                        // months
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: 3
+                            rowSpacing: 4
+                            columnSpacing: 4
+
+                            Repeater {
+                                model: 12
+
+                                delegate: Rectangle {
+                                    id: monthOption
+
+                                    required property int index
+                                    readonly property bool isViewed: !root.yearView && root.menuYear === root.viewYear && index === root.viewMonth
+                                    readonly property bool isCurrent: root.menuYear === root.today.getFullYear() && index === root.today.getMonth()
+
+                                    Layout.fillWidth: true
+                                    implicitHeight: 34
+                                    radius: Theme.buttonRadius
+                                    color: isViewed ? Theme.blue : optionMouse.containsMouse ? Theme.surface1 : "transparent"
+                                    border.width: isCurrent && !isViewed ? 1 : 0
+                                    border.color: Theme.lavender
+
+                                    BarText {
+                                        anchors.centerIn: parent
+                                        text: Qt.formatDate(new Date(2000, monthOption.index, 1), "MMM")
+                                        color: monthOption.isViewed ? Theme.crust : Theme.text
+                                        font.pixelSize: Theme.fontSizeSmall
+                                        font.weight: monthOption.isViewed || monthOption.isCurrent ? Font.Bold : Font.Medium
+                                    }
+
+                                    MouseArea {
+                                        id: optionMouse
+
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: root.openMonth(root.menuYear, monthOption.index)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -412,7 +560,10 @@ BarPopup {
                 text: root.yearView ? "Month" : "Year"
                 padding: 20
                 implicitHeight: Theme.buttonHeight + 4
-                onClicked: root.yearView = !root.yearView
+                onClicked: {
+                    root.monthMenuOpen = false;
+                    root.yearView = !root.yearView;
+                }
             }
 
             TextButton {
@@ -422,6 +573,7 @@ BarPopup {
                 enabled: !root.viewingToday
                 opacity: enabled ? 1 : 0.4
                 onClicked: {
+                    root.monthMenuOpen = false;
                     root.yearView = false;
                     root.goToday();
                 }
@@ -429,7 +581,10 @@ BarPopup {
 
             NavButton {
                 text: "›"
-                onClicked: root.page(1)
+                onClicked: {
+                    root.monthMenuOpen = false;
+                    root.page(1);
+                }
             }
         }
 
