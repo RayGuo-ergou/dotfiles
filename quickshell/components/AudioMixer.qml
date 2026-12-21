@@ -41,6 +41,45 @@ BarPopup {
         return props["application.name"] || node?.description || node?.nickname || node?.name || "Unknown";
     }
 
+    // Finds an icon for an app stream. Apps describe themselves inconsistently:
+    // pipewire-pulse clients (Firefox, Chromium, Electron) use the PulseAudio key
+    // application.icon_name, native clients use application.icon-name, Flatpaks
+    // carry an app id, and many set no icon at all (Zen, Discord). So try every
+    // hint, first as an icon name and then through the desktop entries.
+    function appIcon(node) {
+        // Re-run once desktop entries finish loading (they load asynchronously).
+        void DesktopEntries.applications.values.length;
+
+        const props = node?.properties ?? {};
+        const hints = [props["application.icon-name"], props["application.icon_name"], props["pipewire.access.portal.app_id"], props["application.id"], props["application.process.binary"], props["application.name"], node?.name];
+        const names = [];
+        for (const hint of hints) {
+            if (!hint)
+                continue;
+            const name = String(hint);
+            // "zen-bin" -> "zen", "firefox.instance_1" -> "firefox"
+            const short = name.replace(/-bin$/, "").replace(/\.instance.*$/, "");
+            for (const candidate of [name, name.toLowerCase(), short.toLowerCase()])
+                if (!names.includes(candidate))
+                    names.push(candidate);
+        }
+
+        for (const name of names) {
+            const path = Quickshell.iconPath(name, true);
+            if (path.length > 0)
+                return path;
+        }
+        for (const name of names) {
+            const entry = DesktopEntries.byId(name) ?? DesktopEntries.heuristicLookup(name);
+            if (entry && entry.icon.length > 0) {
+                const path = Quickshell.iconPath(entry.icon, true);
+                if (path.length > 0)
+                    return path;
+            }
+        }
+        return "";
+    }
+
     function setDefault(node) {
         if (input)
             Pipewire.preferredDefaultAudioSource = node;
@@ -365,18 +404,8 @@ BarPopup {
                 const media = props["media.name"] || "";
                 return media !== root.nodeName(modelData) ? media : "";
             }
-            iconSource: {
-                const props = modelData.properties ?? {};
-                const iconName = props["application.icon-name"] || "";
-                if (iconName.length > 0) {
-                    const path = Quickshell.iconPath(iconName, true);
-                    if (path.length > 0)
-                        return path;
-                }
-                const entry = DesktopEntries.heuristicLookup(props["application.process.binary"] || root.nodeName(modelData));
-                return entry !== null && entry.icon.length > 0 ? Quickshell.iconPath(entry.icon, true) : "";
-            }
-            glyph: root.input ? "󰍬" : "󰝚"
+            iconSource: root.appIcon(modelData)
+            glyph: root.input ? "󰍬" : "󰀻"
             accent: root.input ? Theme.teal : Theme.lavender
         }
     }
