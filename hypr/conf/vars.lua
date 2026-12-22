@@ -11,7 +11,7 @@ return {
 	fileManager = "thunar",
 	menu = "rofi -show drun -show-icons",
 	browser = "zen-browser",
-	cursorSize = 24,
-	cursorTheme = "catppuccin-macchiato-dark-cursors",
+	cursorSize = 32,
+	cursorTheme = "scm-narmaya-8299707e",
 	mainMod = "SUPER",
 }
