@@ -83,6 +83,8 @@ hl.config({
 	},
 })
 
+hl.config({ cursor = { enable_hyprcursor = false } })
+
 hl.device({
 	name = "asustek-rog-gladius-iii-aimpoint-eva02",
 	sensitivity = -0.5,
