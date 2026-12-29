@@ -46,6 +46,12 @@ QtObject {
     signal updated
 
     function resolveIcon(icon) {
+        // Quickshell wraps image-path icon names (notify-send -i) in this URL
+        // without checking they exist, and a missing one renders as a
+        // purple/black square rather than an error. Unwrap so it gets checked.
+        const themePrefix = "image://icon/";
+        if (icon.startsWith(themePrefix))
+            return Quickshell.iconPath(icon.slice(themePrefix.length), true);
         if (icon.length === 0)
             return "";
         if (icon.startsWith("/") || icon.includes("://") || icon.startsWith("data:") || icon.startsWith("qrc:"))
