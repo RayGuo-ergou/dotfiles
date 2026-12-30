@@ -60,6 +60,10 @@ QtObject {
     }
 
     function resolveAppIcon() {
+        // Re-run once desktop entries finish loading (they load asynchronously),
+        // otherwise the first notification after startup keeps the bell.
+        void DesktopEntries.applications.values.length;
+
         if (notification === null)
             return "";
         const direct = resolveIcon(notification.appIcon);
